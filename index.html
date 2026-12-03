@@ -240,9 +240,9 @@
 </div>
 
 <div class="newbar" id="newbar"><div class="in">
-  <button type="button" class="btn primary" id="newTrip">＋ 出張</button>
-  <button type="button" class="btn primary" id="newExp">＋ 立替</button>
-  <button type="button" class="btn primary" id="newCom">＋ 通勤</button>
+  <button type="button" class="btn primary" id="newTrip">営業交通費</button>
+  <button type="button" class="btn primary" id="newExp">立替経費</button>
+  <button type="button" class="btn primary" id="newCom">通勤交通費</button>
 </div></div>
 
 <div id="loading"><div class="box" id="loadingMsg">読み込み中…</div></div>
@@ -253,11 +253,11 @@
 const MODES = ['電車', '新幹線', '特急', 'バス', '飛行機', 'タクシー', 'その他'];
 const CATEGORIES = ['会議・打合せ費', '接待交際費', '消耗品・備品', '通信費', '書籍・資料', '送料・郵送', '駐車場・高速代', 'その他'];
 const RULES = {
-  '出張交通費': ['行き・帰り・現地移動を区間ごとに入力', '新幹線・特急・飛行機・タクシーは領収書の写真が必要', '電車・バスはIC利用履歴の画面写真でOK'],
+  '営業交通費': ['営業・出張・外出先への移動が対象', '行き・帰り・現地移動を区間ごとに入力', '新幹線・特急・飛行機・タクシーは領収書の写真が必要', '電車・バスはIC利用履歴の画面写真でOK'],
   '立替経費': ['「領収書」の写真が必要（1件につき1枚）', 'たばこ代など私的な費用は申請できません', '例外は事前に管理者へ相談してください'],
   '通勤交通費': ['出勤した日をカレンダーでまとめて選ぶ', 'ルートは前回の申請内容が自動で入ります', 'IC利用履歴の画面写真を付ける'],
 };
-const TITLES = { '出張交通費': '出張の交通費', '立替経費': '立替経費', '通勤交通費': '通勤交通費' };
+const TITLES = { '営業交通費': '営業交通費（出張・外出）', '立替経費': '立替経費', '通勤交通費': '通勤交通費' };
 const OFFICES = ['心斎橋事務所', '中津事務所'];
 const MAX_PHOTOS = 6;
 
@@ -328,9 +328,9 @@ function renderHome() {
     return;
   }
   $('list').innerHTML = S.list.map((a, i) => {
-    const sub = a.type === '出張交通費' ? '交通費 ' + a.lines.length + '区間'
-      : a.type === '通勤交通費' ? '通勤 ' + a.days.length + '日'
-      : (a.lines[0] && a.lines[0].mode) || '立替経費';
+    const sub = a.type === '営業交通費' ? '営業交通費 ' + a.lines.length + '区間'
+      : a.type === '通勤交通費' ? '通勤交通費 ' + a.days.length + '日'
+      : '立替経費・' + ((a.lines[0] && a.lines[0].mode) || '');
     return '<button type="button" class="item" data-i="' + i + '">' +
       '<div class="top"><span class="ttl">' + esc(md(a.date) + '　' + a.place) + '</span><span class="pill st-' + esc(a.status) + '">' + esc(a.status) + '</span></div>' +
       '<div class="meta">' + esc(sub) + '　' + yen(a.total) + '</div>' +
@@ -356,7 +356,7 @@ function openDetail(a) {
   if (a.status === '要修正') h += '<div class="note-warn"><b>修正してください</b><br>' + esc(a.reason || '管理者からの理由はまだありません') + '</div>';
   h += '<div class="card"><div class="top" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:18px">' + esc(a.type) + '</b><span class="pill st-' + esc(a.status) + '">' + esc(a.status) + '</span></div>';
   h += '<dl class="kv"><dt>利用日</dt><dd>' + esc(a.date) + '</dd>' +
-    '<dt>' + (a.type === '出張交通費' ? '行き先' : a.type === '通勤交通費' ? '出勤先' : '支払先') + '</dt><dd>' + esc(a.place) + '</dd>' +
+    '<dt>' + (a.type === '営業交通費' ? '行き先' : a.type === '通勤交通費' ? '出勤先' : '支払先') + '</dt><dd>' + esc(a.place) + '</dd>' +
     (a.type === '通勤交通費' ? '<dt>出勤日</dt><dd>' + a.days.length + '日（' + esc(a.days.map(md).join('、')) + '）</dd>' : '<dt>目的</dt><dd>' + esc(a.purpose) + '</dd>') +
     '<dt>証憑</dt><dd>' + (a.photoCount ? '写真 ' + a.photoCount + '枚' : 'なし（' + esc(a.noProofReason) + '）') + '</dd></dl></div>';
   h += '<div class="card">';
@@ -364,7 +364,7 @@ function openDetail(a) {
     a.lines.forEach((l, i) => {
       h += '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)"><span>' + esc(l.from) + ' → ' + esc(l.to) + ' <span class="sub">' + esc(l.mode) + '・' + (l.round ? '往復' : '片道') + ' ' + yen(l.fare) + '×' + (l.round ? 2 : 1) + '×' + a.days.length + '日</span></span><span>' + yen(l.amount) + '</span></div>';
     });
-  } else if (a.type === '出張交通費') {
+  } else if (a.type === '営業交通費') {
     a.lines.forEach((l, i) => {
       h += '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)"><span>' + (i + 1) + '. ' + esc(l.from) + ' → ' + esc(l.to) + ' <span class="sub">' + esc(l.mode) + '</span></span><span>' + yen(l.amount) + '</span></div>';
     });
@@ -398,7 +398,7 @@ function openForm(type, edit) {
   $('formTitle').textContent = (edit ? '修正：' : '') + TITLES[type];
   $('rulesBox').innerHTML = '<b>申請のルール</b><ul>' + RULES[type].map(r => '<li>' + esc(r) + '</li>').join('') + '</ul>';
   $('formErr').classList.add('hidden');
-  const trip = type === '出張交通費', com = type === '通勤交通費';
+  const trip = type === '営業交通費', com = type === '通勤交通費';
   $('tripBox').classList.toggle('hidden', !(trip || com));
   $('expBox').classList.toggle('hidden', trip || com);
   $('dateBox').classList.toggle('hidden', com);
@@ -558,7 +558,7 @@ function renderPhotos() {
 
 /* ===== 送信 ===== */
 function collect() {
-  const trip = S.type === '出張交通費';
+  const trip = S.type === '営業交通費';
   const d = {
     id: S.editing ? S.editing.id : '',
     type: S.type,
@@ -591,7 +591,7 @@ function validate(d) {
   if (d.type === '通勤交通費' && !d.days.length) return '出勤した日を選んでください';
   if (!d.date) return '利用日を入れてください';
   if (d.date > today()) return '利用日に未来の日付は入れられません';
-  if (!d.place) return d.type === '出張交通費' ? '行き先・訪問先を入れてください' : d.type === '通勤交通費' ? '出勤先を入れてください' : '支払先を入れてください';
+  if (!d.place) return d.type === '営業交通費' ? '行き先・訪問先を入れてください' : d.type === '通勤交通費' ? '出勤先を入れてください' : '支払先を入れてください';
   if (d.type === '通勤交通費') {
     for (let i = 0; i < d.lines.length; i++) {
       const l = d.lines[i];
@@ -599,7 +599,7 @@ function validate(d) {
       if (!l.mode) return 'ルート' + (i + 1) + 'の交通手段を選んでください';
       if (!(l.fare > 0)) return 'ルート' + (i + 1) + 'の片道の運賃を入れてください';
     }
-  } else if (d.type === '出張交通費') {
+  } else if (d.type === '営業交通費') {
     for (let i = 0; i < d.lines.length; i++) {
       const l = d.lines[i];
       if (!l.from || !l.to) return '区間' + (i + 1) + 'の出発と到着を入れてください';
@@ -641,7 +641,7 @@ async function submit() {
 /* ===== ボタンの割り当て ===== */
 $('prevM').onclick = () => loadMonth(shiftMonth(S.month, -1));
 $('nextM').onclick = () => { if (S.month < thisMonth()) loadMonth(shiftMonth(S.month, 1)); };
-$('newTrip').onclick = () => openForm('出張交通費');
+$('newTrip').onclick = () => openForm('営業交通費');
 $('newExp').onclick = () => openForm('立替経費');
 $('newCom').onclick = () => openForm('通勤交通費');
 $('calPrev').onclick = () => moveCal(-1);
@@ -747,7 +747,7 @@ start();
 /* ===== 手元での確認用ダミー（Apps Script上では使われません） ===== */
 const Mock = {
   data: [
-    { id: 'd1', type: '出張交通費', date: thisMonth() + '-02', place: '東京（○○株式会社）', purpose: '○○社との定例打合せ', status: 'OK', reason: '', check: '', photoCount: 2, noProofReason: '',
+    { id: 'd1', type: '営業交通費', date: thisMonth() + '-02', place: '東京（○○株式会社）', purpose: '○○社との定例打合せ', status: 'OK', reason: '', check: '', photoCount: 2, noProofReason: '',
       lines: [{ from: '新大阪', to: '東京', mode: '新幹線', amount: 14720 }, { from: '東京', to: '品川', mode: '電車', amount: 180 }, { from: '品川', to: '新大阪', mode: '新幹線', amount: 14970 }], total: 29870 },
     { id: 'd2', type: '立替経費', date: thisMonth() + '-03', place: 'アスクル', purpose: '中津オフィスの備品', status: '要修正', reason: '領収書の宛名が個人名になっています。会社名で再発行をお願いします。', check: '', photoCount: 1, noProofReason: '',
       lines: [{ from: '', to: '', mode: '消耗品・備品', amount: 4320 }], total: 4320 },
