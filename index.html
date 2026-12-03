@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Fado経費</title>
+<style>
+  :root {
+    --ink: #172033; --body: #4A5568; --muted: #7A8699; --line: #DDD8CC;
+    --bg: #F4F2EC; --card: #FFFEFB; --blue: #2F6FDB; --blue-bg: #E3ECFB;
+    --ok: #1E7B3C; --ok-bg: #DDF1E2; --warn: #9A4A0C; --warn-bg: #FBE6D0;
+    --wait: #4A5568; --wait-bg: #E8E6E0; --danger: #B42318;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
+    font-size: 16px; line-height: 1.5; -webkit-text-size-adjust: 100%; }
+  .wrap { max-width: 560px; margin: 0 auto; padding: 0 16px 120px; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--ink); color: #F7F5F0; }
+  header .in { max-width: 560px; margin: 0 auto; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  header h1 { font-size: 18px; margin: 0; font-weight: 700; letter-spacing: .02em; }
+  header .who { font-size: 13px; color: #C9D3E3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; border: 0; cursor: pointer; padding: 4px 0; font-family: inherit; }
+  .codein { font-size: 28px !important; letter-spacing: .3em; text-align: center; }
+  header button.back { background: none; border: 0; color: #F7F5F0; font-size: 16px; padding: 4px 0; cursor: pointer; }
+  h2 { font-size: 20px; margin: 20px 0 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
+  .month { display: flex; align-items: center; justify-content: space-between; margin: 16px 0 12px; }
+  .month b { font-size: 18px; }
+  .month button { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); font-size: 20px; cursor: pointer; color: var(--ink); }
+  .total { display: flex; justify-content: space-between; align-items: baseline; }
+  .total .yen { font-size: 28px; font-weight: 700; }
+  .sub { font-size: 13px; color: var(--muted); }
+  .item { display: block; width: 100%; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 10px; cursor: pointer; font: inherit; color: inherit; }
+  .item .top { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+  .item .ttl { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .meta { font-size: 14px; color: var(--body); margin-top: 2px; }
+  .item .why { font-size: 14px; color: var(--warn); margin-top: 6px; }
+  .pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+  .st-確認待ち { background: var(--wait-bg); color: var(--wait); }
+  .st-OK { background: var(--ok-bg); color: var(--ok); }
+  .st-要修正 { background: var(--warn-bg); color: var(--warn); }
+  .st-取下げ { background: #EEE; color: #888; text-decoration: line-through; }
+  .empty { text-align: center; color: var(--muted); padding: 28px 8px; }
+  .newbar { position: fixed; left: 0; right: 0; bottom: 0; background: rgba(244,242,236,.96); border-top: 1px solid var(--line); padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+  .newbar .in { max-width: 560px; margin: 0 auto; display: flex; gap: 10px; }
+  .btn { display: block; width: 100%; border-radius: 12px; padding: 14px 12px; font: inherit; font-weight: 700; text-align: center; cursor: pointer; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .btn.ghost { background: transparent; border-style: dashed; color: var(--body); font-weight: 500; }
+  .btn.danger { color: var(--danger); }
+  .btn:disabled { opacity: .5; }
+  label.f { display: block; font-size: 14px; font-weight: 700; margin: 14px 0 6px; }
+  label.f .req { color: var(--danger); font-weight: 500; margin-left: 4px; font-size: 12px; }
+  input[type=text], input[type=email], input[type=date], input[type=number], select, textarea {
+    width: 100%; font: inherit; font-size: 16px; padding: 12px; border: 1px solid #C8C2B4; border-radius: 10px; background: #fff; color: var(--ink); }
+  textarea { min-height: 72px; resize: vertical; }
+  .hint { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .seg { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 10px; background: #fff; }
+  .seg .hd { display: flex; justify-content: space-between; align-items: center; font-weight: 700; margin-bottom: 8px; }
+  .seg .hd button { background: none; border: 0; color: var(--danger); font: inherit; font-size: 14px; cursor: pointer; padding: 4px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .grid2 > div > input, .grid2 > div > select { margin-top: 0; }
+  .mini { font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+  .sumline { display: flex; justify-content: space-between; font-weight: 700; padding: 8px 2px; }
+  .photos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .ph { position: relative; width: 84px; height: 84px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: #fff; display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--body); }
+  .ph img { width: 100%; height: 100%; object-fit: cover; }
+  .ph button { position: absolute; top: 2px; right: 2px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: rgba(23,32,51,.8); color: #fff; font-size: 14px; line-height: 24px; cursor: pointer; padding: 0; }
+  .check { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; font-size: 14px; }
+  .check input { width: 20px; height: 20px; margin-top: 2px; }
+  .err { background: #FDECEA; color: var(--danger); border-radius: 10px; padding: 10px 12px; font-size: 14px; margin: 12px 0; }
+  .rules { background: var(--blue-bg); color: #1F4E9E; border-radius: 12px; padding: 12px 14px; font-size: 13px; margin: 12px 0; }
+  .rules ul { margin: 4px 0 0; padding-left: 18px; }
+  .kv { display: grid; grid-template-columns: 88px 1fr; gap: 6px 10px; font-size: 15px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; }
+  .note-warn { background: var(--warn-bg); color: var(--warn); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; font-size: 14px; }
+  .note-check { background: #FFF4CC; color: #6B5100; border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; font-size: 14px; }
+  .stack { display: grid; gap: 10px; margin-top: 16px; }
+  #loading { position: fixed; inset: 0; background: rgba(244,242,236,.7); display: none; align-items: center; justify-content: center; z-index: 20; }
+  #loading.on { display: flex; }
+  #loading .box { background: var(--ink); color: #fff; padding: 14px 20px; border-radius: 12px; font-size: 15px; }
+  #toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 18px; border-radius: 999px; font-size: 14px; z-index: 30; display: none; }
+  .hidden { display: none !important; }
+  .drop { border: 2px dashed #C8C2B4; border-radius: 12px; padding: 18px; text-align: center; color: var(--body); font-size: 14px; margin-top: 8px; }
+  .drop.over { border-color: var(--blue); background: var(--blue-bg); color: #1F4E9E; }
+  @media (hover: hover) {
+    .btn:hover, .item:hover, .month button:hover, .calhead button:hover { filter: brightness(0.97); }
+    .btn.primary:hover { filter: brightness(1.08); }
+    .cal button:not(:disabled):hover { border-color: var(--blue); }
+  }
+  @media (min-width: 820px) {
+    .wrap, header .in, .newbar .in { max-width: 760px; }
+    h2 { font-size: 22px; }
+    .newbar .btn { font-size: 16px; }
+    #v-form .grid2.wide { grid-template-columns: 1fr 1fr; }
+  }
+  .newbar .btn { padding: 14px 6px; font-size: 15px; }
+  .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 8px; }
+  .cal .dow { text-align: center; font-size: 12px; color: var(--muted); padding: 2px 0; }
+  .cal button { height: 42px; border-radius: 10px; border: 1px solid var(--line); background: #fff; font: inherit; font-size: 15px; color: var(--ink); cursor: pointer; padding: 0; }
+  .cal button.sun { color: #B42318; } .cal button.sat { color: #1F4E9E; }
+  .cal button.on { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 700; }
+  .cal button:disabled { background: transparent; border-color: transparent; color: #C8C2B4; }
+  .calhead { display: flex; align-items: center; justify-content: space-between; }
+  .calhead button { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); font-size: 18px; cursor: pointer; color: var(--ink); }
+  .rt { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 15px; }
+  .rt input { width: 20px; height: 20px; }
+</style>
+</head>
+<body>
+<header><div class="in">
+  <button class="back hidden" id="backBtn" type="button">‹ 一覧へ</button>
+  <h1 id="title">Fado経費</h1>
+  <button type="button" class="who hidden" id="who" title="ログアウト"></button>
+</div></header>
+
+<div class="wrap">
+  <!-- ログイン -->
+  <section id="v-login" class="hidden">
+    <h2>ログイン</h2>
+    <div class="card">
+      <p class="sub" style="font-size:14px;color:var(--body)">会社に登録したメールアドレスを入れてください。確認コード（6桁）をメールで送ります。</p>
+      <label class="f" for="lEmail">メールアドレス</label>
+      <input type="email" id="lEmail" autocomplete="email" inputmode="email" placeholder="name@gmail.com">
+      <div class="stack"><button type="button" class="btn primary" id="sendCode">確認コードを送る</button></div>
+      <div id="codeBox" class="hidden">
+        <label class="f" for="lCode">確認コード（6桁）</label>
+        <input type="text" id="lCode" class="codein" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="------">
+        <div class="stack"><button type="button" class="btn primary" id="verifyBtn">ログイン</button></div>
+        <p class="hint">メールが届かないときは、迷惑メールフォルダも見てください。コードの有効期限は10分です。</p>
+      </div>
+      <div id="loginErr" class="err hidden"></div>
+    </div>
+  </section>
+
+  <!-- ホーム -->
+  <section id="v-home">
+    <div class="month">
+      <button type="button" id="prevM" aria-label="前の月">‹</button>
+      <b id="monthLabel"></b>
+      <button type="button" id="nextM" aria-label="次の月">›</button>
+    </div>
+    <div class="card total">
+      <div><div class="sub">この月の申請（取下げを除く）</div><div class="sub" id="countLabel"></div></div>
+      <div class="yen" id="totalLabel">¥0</div>
+    </div>
+    <div id="list"></div>
+  </section>
+
+  <!-- 入力 -->
+  <section id="v-form" class="hidden">
+    <h2 id="formTitle"></h2>
+    <div class="rules" id="rulesBox"></div>
+    <div id="formErr" class="err hidden"></div>
+
+    <div id="dateBox">
+      <label class="f" for="fDate">利用日<span class="req">必須</span></label>
+      <input type="date" id="fDate">
+    </div>
+
+    <label class="f" for="fPlace" id="fPlaceLabel"></label>
+    <input type="text" id="fPlace" list="officeList">
+    <datalist id="officeList"></datalist>
+
+    <div id="daysBox">
+      <label class="f">出勤した日<span class="req">必須</span></label>
+      <div class="hint" style="margin-top:-2px">出勤した日をタップして選びます（1か月分まとめてOK）。</div>
+      <div class="calhead" style="margin-top:8px">
+        <button type="button" id="calPrev" aria-label="前の月">‹</button>
+        <b id="calLabel"></b>
+        <button type="button" id="calNext" aria-label="次の月">›</button>
+      </div>
+      <div class="cal" id="cal"></div>
+      <div class="sumline"><span id="dayCount">0日</span><button type="button" class="btn ghost" id="calClear" style="width:auto;padding:6px 14px">選択をクリア</button></div>
+    </div>
+
+    <div id="tripBox">
+      <label class="f" id="segLabel">区間<span class="req">必須</span></label>
+      <div class="hint" style="margin-top:-2px;margin-bottom:8px" id="segHint"></div>
+      <div id="segs"></div>
+      <button type="button" class="btn ghost" id="addSeg">＋ 区間を追加</button>
+      <div class="sumline"><span>合計</span><span id="tripTotal">¥0</span></div>
+    </div>
+
+    <div id="expBox">
+      <div class="grid2">
+        <div>
+          <label class="f" for="fCat">区分<span class="req">必須</span></label>
+          <select id="fCat"></select>
+        </div>
+        <div>
+          <label class="f" for="fAmt">金額（円）<span class="req">必須</span></label>
+          <input type="number" id="fAmt" inputmode="numeric" min="1" placeholder="4200">
+        </div>
+      </div>
+    </div>
+
+    <div id="purposeBox">
+      <label class="f" for="fPurpose">目的<span class="req">必須</span></label>
+      <textarea id="fPurpose"></textarea>
+    </div>
+
+    <label class="f" id="photoLabel"></label>
+    <div id="keptBox" class="check hidden">
+      <input type="checkbox" id="keepPhotos" checked>
+      <label for="keepPhotos" id="keptLabel"></label>
+    </div>
+    <div class="photos" id="photos"></div>
+    <div class="grid2" style="margin-top:8px" id="pickBtns">
+      <label class="btn" for="camIn" id="camBtn">写真を撮る</label>
+      <label class="btn" for="fileIn" id="fileBtn">ファイルから選ぶ</label>
+    </div>
+    <div class="drop hidden" id="dropZone">ここに写真・PDFをドラッグ＆ドロップ<br>または上の「ファイルから選ぶ」</div>
+    <input type="file" id="camIn" accept="image/*" capture="environment" class="hidden">
+    <input type="file" id="fileIn" accept="image/*,application/pdf" multiple class="hidden">
+
+    <div id="noProofWrap">
+      <div class="check">
+        <input type="checkbox" id="noProof">
+        <label for="noProof">領収書・IC利用履歴がない</label>
+      </div>
+      <div id="noProofBox" class="hidden">
+        <label class="f" for="noProofReason">ない理由と精算の詳細<span class="req">必須</span></label>
+        <textarea id="noProofReason" placeholder="例：ICカードを紛失したため履歴を出せない。新大阪→東京の片道運賃。"></textarea>
+      </div>
+    </div>
+
+    <div class="stack">
+      <button type="button" class="btn primary" id="submitBtn">申請する</button>
+      <button type="button" class="btn" id="cancelBtn">やめる</button>
+    </div>
+  </section>
+
+  <!-- 詳細 -->
+  <section id="v-detail" class="hidden">
+    <div id="detail"></div>
+  </section>
+</div>
+
+<div class="newbar" id="newbar"><div class="in">
+  <button type="button" class="btn primary" id="newTrip">＋ 出張</button>
+  <button type="button" class="btn primary" id="newExp">＋ 立替</button>
+  <button type="button" class="btn primary" id="newCom">＋ 通勤</button>
+</div></div>
+
+<div id="loading"><div class="box" id="loadingMsg">読み込み中…</div></div>
+<div id="toast"></div>
+
+<script>
+/* ===== 設定（ここを変えると選択肢が変わります） ===== */
+const MODES = ['電車', '新幹線', '特急', 'バス', '飛行機', 'タクシー', 'その他'];
+const CATEGORIES = ['会議・打合せ費', '接待交際費', '消耗品・備品', '通信費', '書籍・資料', '送料・郵送', '駐車場・高速代', 'その他'];
+const RULES = {
+  '出張交通費': ['行き・帰り・現地移動を区間ごとに入力', '新幹線・特急・飛行機・タクシーは領収書の写真が必要', '電車・バスはIC利用履歴の画面写真でOK'],
+  '立替経費': ['「領収書」の写真が必要（1件につき1枚）', 'たばこ代など私的な費用は申請できません', '例外は事前に管理者へ相談してください'],
+  '通勤交通費': ['出勤した日をカレンダーでまとめて選ぶ', 'ルートは前回の申請内容が自動で入ります', 'IC利用履歴の画面写真を付ける'],
+};
+const TITLES = { '出張交通費': '出張の交通費', '立替経費': '立替経費', '通勤交通費': '通勤交通費' };
+const OFFICES = ['心斎橋事務所', '中津事務所'];
+const MAX_PHOTOS = 6;
+
+/* ===== 状態 ===== */
+const API_URL = 'https://script.google.com/macros/s/AKfycby8mhpXmGlsGyvyLQx1CnRTTCO3fVA8Q2Ukw2KeYogIe5iY7gRg0tLVCff7N2LqEG_Y/exec';
+const TOKEN_KEY = 'fado_keihi_token';
+const S = { token: loadToken(), me: null, month: thisMonth(), list: [], editing: null, type: '', photos: [], current: null, lastCommute: {}, days: [], calMonth: thisMonth() };
+
+/* ===== ログイン状態の保存（この端末だけ） ===== */
+let memToken = '';
+function loadToken() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
+function saveToken(t) { memToken = t || ''; try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch (e) {} }
+
+/* ===== サーバー呼び出し（Apps Script上では google.script.run、手元の確認ではダミー） ===== */
+function call(action, payload) {
+  const p = Object.assign({}, payload || {}, { token: S.token });
+  return new Promise((resolve, reject) => {
+    const fail = e => {
+      if (String((e && e.message) || e).indexOf('AUTH_REQUIRED') >= 0) { toLogin(); reject(new Error('ログインし直してください')); }
+      else reject(e);
+    };
+    if (window.google && google.script && google.script.run) {
+      google.script.run.withSuccessHandler(resolve).withFailureHandler(fail).api(action, p);
+    } else if (API_URL) {
+      fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: action, payload: p }) })
+        .then(r => r.json())
+        .then(j => { if (j.ok) resolve(j.data); else fail(new Error(j.error || 'エラーが発生しました')); })
+        .catch(() => fail(new Error('通信できませんでした。電波のよい場所でもう一度お試しください。')));
+    } else {
+      setTimeout(() => { try { resolve(Mock.api(action, p)); } catch (e) { fail(e); } }, 250);
+    }
+  });
+}
+
+/* ===== 便利関数 ===== */
+const $ = id => document.getElementById(id);
+function thisMonth() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+function today() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function shiftMonth(m, n) { const [y, mo] = m.split('-').map(Number); const d = new Date(y, mo - 1 + n, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+function yen(n) { return '¥' + Math.round(Number(n) || 0).toLocaleString('ja-JP'); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function md(d) { if (!d) return ''; const p = d.split('-'); return Number(p[1]) + '/' + Number(p[2]); }
+function errMsg(e) { return String((e && e.message) || e || 'エラーが発生しました').replace(/^Error:\s*/, '').replace(/^Exception:\s*/, ''); }
+function loading(on, msg) { $('loadingMsg').textContent = msg || '読み込み中…'; $('loading').classList.toggle('on', !!on); }
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._t); t._t = setTimeout(() => { t.style.display = 'none'; }, 2400); }
+
+/* ===== 画面の切り替え ===== */
+function show(view) {
+  ['login', 'home', 'form', 'detail'].forEach(v => $('v-' + v).classList.toggle('hidden', v !== view));
+  $('who').classList.toggle('hidden', view === 'login');
+  $('newbar').classList.toggle('hidden', view !== 'home');
+  $('backBtn').classList.toggle('hidden', view === 'home' || view === 'login');
+  $('title').classList.toggle('hidden', view !== 'home' && view !== 'login');
+  window.scrollTo(0, 0);
+}
+
+/* ===== ホーム ===== */
+function renderHome() {
+  const [y, m] = S.month.split('-');
+  $('monthLabel').textContent = y + '年' + Number(m) + '月';
+  $('nextM').disabled = S.month >= thisMonth();
+  const active = S.list.filter(a => a.status !== '取下げ');
+  $('totalLabel').textContent = yen(active.reduce((s, a) => s + a.total, 0));
+  const fix = active.filter(a => a.status === '要修正').length;
+  $('countLabel').textContent = active.length + '件' + (fix ? '（要修正 ' + fix + '件）' : '');
+  if (!S.list.length) {
+    $('list').innerHTML = '<div class="empty">この月の申請はまだありません。<br>下のボタンから申請できます。</div>';
+    return;
+  }
+  $('list').innerHTML = S.list.map((a, i) => {
+    const sub = a.type === '出張交通費' ? '交通費 ' + a.lines.length + '区間'
+      : a.type === '通勤交通費' ? '通勤 ' + a.days.length + '日'
+      : (a.lines[0] && a.lines[0].mode) || '立替経費';
+    return '<button type="button" class="item" data-i="' + i + '">' +
+      '<div class="top"><span class="ttl">' + esc(md(a.date) + '　' + a.place) + '</span><span class="pill st-' + esc(a.status) + '">' + esc(a.status) + '</span></div>' +
+      '<div class="meta">' + esc(sub) + '　' + yen(a.total) + '</div>' +
+      (a.status === '要修正' && a.reason ? '<div class="why">修正してください：' + esc(a.reason) + '</div>' : '') +
+      '</button>';
+  }).join('');
+  [...document.querySelectorAll('#list .item')].forEach(b => b.onclick = () => openDetail(S.list[Number(b.dataset.i)]));
+}
+
+async function loadMonth(m) {
+  S.month = m;
+  loading(true);
+  try { const r = await call('list', { month: m }); S.list = r.list; renderHome(); }
+  catch (e) { alert(errMsg(e)); }
+  finally { loading(false); }
+}
+
+/* ===== 詳細 ===== */
+function openDetail(a) {
+  S.current = a;
+  const editable = a.status === '確認待ち' || a.status === '要修正';
+  let h = '';
+  if (a.status === '要修正') h += '<div class="note-warn"><b>修正してください</b><br>' + esc(a.reason || '管理者からの理由はまだありません') + '</div>';
+  h += '<div class="card"><div class="top" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:18px">' + esc(a.type) + '</b><span class="pill st-' + esc(a.status) + '">' + esc(a.status) + '</span></div>';
+  h += '<dl class="kv"><dt>利用日</dt><dd>' + esc(a.date) + '</dd>' +
+    '<dt>' + (a.type === '出張交通費' ? '行き先' : a.type === '通勤交通費' ? '出勤先' : '支払先') + '</dt><dd>' + esc(a.place) + '</dd>' +
+    (a.type === '通勤交通費' ? '<dt>出勤日</dt><dd>' + a.days.length + '日（' + esc(a.days.map(md).join('、')) + '）</dd>' : '<dt>目的</dt><dd>' + esc(a.purpose) + '</dd>') +
+    '<dt>証憑</dt><dd>' + (a.photoCount ? '写真 ' + a.photoCount + '枚' : 'なし（' + esc(a.noProofReason) + '）') + '</dd></dl></div>';
+  h += '<div class="card">';
+  if (a.type === '通勤交通費') {
+    a.lines.forEach((l, i) => {
+      h += '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)"><span>' + esc(l.from) + ' → ' + esc(l.to) + ' <span class="sub">' + esc(l.mode) + '・' + (l.round ? '往復' : '片道') + ' ' + yen(l.fare) + '×' + (l.round ? 2 : 1) + '×' + a.days.length + '日</span></span><span>' + yen(l.amount) + '</span></div>';
+    });
+  } else if (a.type === '出張交通費') {
+    a.lines.forEach((l, i) => {
+      h += '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)"><span>' + (i + 1) + '. ' + esc(l.from) + ' → ' + esc(l.to) + ' <span class="sub">' + esc(l.mode) + '</span></span><span>' + yen(l.amount) + '</span></div>';
+    });
+  } else {
+    h += '<div style="display:flex;justify-content:space-between;padding:6px 0"><span>' + esc((a.lines[0] || {}).mode) + '</span><span>' + yen(a.total) + '</span></div>';
+  }
+  h += '<div class="sumline"><span>合計</span><span>' + yen(a.total) + '</span></div></div>';
+  if (a.check && editable) h += '<div class="note-check"><b>確認ポイント（自動チェック）</b><br>' + esc(a.check).replace(/／/g, '<br>') + '</div>';
+  if (editable) {
+    h += '<div class="stack"><button type="button" class="btn primary" id="editBtn">修正する</button><button type="button" class="btn danger" id="wdBtn">取り下げる</button></div>';
+  } else if (a.status === 'OK') {
+    h += '<p class="sub">確認済みです。内容を変えたい場合は管理者に連絡してください。</p>';
+  }
+  $('detail').innerHTML = h;
+  if (editable) {
+    $('editBtn').onclick = () => openForm(a.type, a);
+    $('wdBtn').onclick = async () => {
+      if (!confirm('この申請を取り下げますか？')) return;
+      loading(true, '取り下げ中…');
+      try { const r = await call('withdraw', { id: a.id }); S.list = r.list; renderHome(); show('home'); toast('取り下げました'); }
+      catch (e) { alert(errMsg(e)); }
+      finally { loading(false); }
+    };
+  }
+  show('detail');
+}
+
+/* ===== 入力フォーム ===== */
+function openForm(type, edit) {
+  S.type = type; S.editing = edit || null; S.photos = [];
+  $('formTitle').textContent = (edit ? '修正：' : '') + TITLES[type];
+  $('rulesBox').innerHTML = '<b>申請のルール</b><ul>' + RULES[type].map(r => '<li>' + esc(r) + '</li>').join('') + '</ul>';
+  $('formErr').classList.add('hidden');
+  const trip = type === '出張交通費', com = type === '通勤交通費';
+  $('tripBox').classList.toggle('hidden', !(trip || com));
+  $('expBox').classList.toggle('hidden', trip || com);
+  $('dateBox').classList.toggle('hidden', com);
+  $('daysBox').classList.toggle('hidden', !com);
+  $('purposeBox').classList.toggle('hidden', com);
+  $('segLabel').innerHTML = (com ? '通勤ルート' : '区間') + '<span class="req">必須</span>';
+  $('segHint').textContent = com ? '乗り換えがある場合は、路線ごとに分けて入れてください。運賃は片道の金額です。' : '行き・帰り・現地での移動を1区間ずつ入れてください。';
+  $('fPlaceLabel').innerHTML = (trip ? '行き先・訪問先' : com ? '出勤先' : '支払先（お店など）') + '<span class="req">必須</span>';
+  $('fPlace').placeholder = trip ? '東京（○○株式会社）' : com ? '心斎橋事務所' : '○○カフェ';
+  $('officeList').innerHTML = com ? OFFICES.map(o => '<option value="' + esc(o) + '">').join('') : '';
+  $('fPurpose').placeholder = trip ? '○○社との打合せ' : '○○社と打合せ時の飲食';
+  $('photoLabel').innerHTML = (com ? 'IC利用履歴の写真' : trip ? '領収書・IC利用履歴の写真' : '領収書の写真') + '<span class="req">必須</span>';
+  $('fCat').innerHTML = '<option value="">選んでください</option>' + CATEGORIES.map(c => '<option>' + esc(c) + '</option>').join('');
+
+  $('fDate').value = edit ? edit.date : today();
+  $('fDate').max = today();
+  $('fPlace').value = edit ? edit.place : '';
+  $('fPurpose').value = edit ? edit.purpose : '';
+  $('segs').innerHTML = '';
+  if (com) {
+    S.days = edit ? edit.days.slice() : [];
+    S.calMonth = edit && edit.days.length ? edit.days[0].slice(0, 7) : thisMonth();
+    const place = edit ? edit.place : OFFICES[0];
+    $('fPlace').value = place;
+    const lines = edit && edit.lines.length ? edit.lines : (S.lastCommute[place] || [{ round: true }]);
+    lines.forEach(l => addSeg(l));
+    renderCal();
+  } else if (trip) {
+    const lines = edit && edit.lines.length ? edit.lines : [{}, {}];
+    lines.forEach(l => addSeg(l));
+  } else {
+    $('fCat').value = edit ? (edit.lines[0] || {}).mode || '' : '';
+    $('fAmt').value = edit ? edit.total : '';
+  }
+  const kept = edit ? edit.photoCount : 0;
+  $('keptBox').classList.toggle('hidden', !kept);
+  $('keepPhotos').checked = true;
+  $('keptLabel').textContent = '登録済みの写真 ' + kept + '枚をそのまま使う';
+  $('noProof').checked = !!(edit && edit.noProofReason);
+  $('noProofReason').value = edit ? edit.noProofReason || '' : '';
+  $('noProofBox').classList.toggle('hidden', !$('noProof').checked);
+  renderPhotos();
+  calcTrip();
+  show('form');
+}
+
+function addSeg(l) {
+  l = l || {};
+  const n = $('segs').children.length + 1;
+  const com = S.type === '通勤交通費';
+  const ph = n === 1 ? (com ? ['四条畷', '天満宮', '480'] : ['新大阪', '東京', '14720']) : ['', '', ''];
+  const d = document.createElement('div');
+  d.className = 'seg';
+  d.innerHTML =
+    '<div class="hd"><span>' + (com ? 'ルート' : '区間') + ' <span class="no">' + n + '</span></span><button type="button" class="del">削除</button></div>' +
+    '<div class="grid2"><div><div class="mini">出発</div><input type="text" class="from" placeholder="' + ph[0] + '" value="' + esc(l.from || '') + '"></div>' +
+    '<div><div class="mini">到着</div><input type="text" class="to" placeholder="' + ph[1] + '" value="' + esc(l.to || '') + '"></div></div>' +
+    '<div class="grid2" style="margin-top:8px"><div><div class="mini">交通手段</div><select class="mode"><option value="">選ぶ</option>' +
+    MODES.map(m => '<option' + (m === l.mode ? ' selected' : '') + '>' + m + '</option>').join('') + '</select></div>' +
+    '<div><div class="mini">' + (com ? '片道の運賃（円）' : '金額（円）') + '</div><input type="number" class="amt" inputmode="numeric" min="1" placeholder="' + ph[2] + '" value="' + ((com ? l.fare : l.amount) || '') + '"></div></div>' +
+    (com ? '<label class="rt"><input type="checkbox" class="round"' + (l.round ? ' checked' : '') + '>往復（行きと帰りの両方）</label>' : '');
+  d.querySelector('.del').onclick = () => {
+    if ($('segs').children.length <= 1) { toast('1つ以上必要です'); return; }
+    d.remove(); renumber(); calcTrip();
+  };
+  d.querySelector('.amt').oninput = calcTrip;
+  if (com) d.querySelector('.round').onchange = calcTrip;
+  $('segs').appendChild(d);
+}
+function renumber() { [...$('segs').children].forEach((d, i) => { d.querySelector('.no').textContent = i + 1; }); }
+function calcTrip() {
+  if (S.type === '通勤交通費') {
+    const perDay = [...$('segs').children].reduce((s, d) => s + (Number(d.querySelector('.amt').value) || 0) * (d.querySelector('.round').checked ? 2 : 1), 0);
+    $('tripTotal').textContent = yen(perDay) + ' × ' + S.days.length + '日 ＝ ' + yen(perDay * S.days.length);
+    return;
+  }
+  const t = [...$('segs').querySelectorAll('.amt')].reduce((s, i) => s + (Number(i.value) || 0), 0);
+  $('tripTotal').textContent = yen(t);
+}
+
+/* ===== 出勤日のカレンダー ===== */
+function renderCal() {
+  const [y, m] = S.calMonth.split('-').map(Number);
+  $('calLabel').textContent = y + '年' + m + '月';
+  $('calNext').disabled = S.calMonth >= thisMonth();
+  const first = new Date(y, m - 1, 1).getDay();
+  const last = new Date(y, m, 0).getDate();
+  const t = today();
+  let h = ['日', '月', '火', '水', '木', '金', '土'].map(w => '<div class="dow">' + w + '</div>').join('');
+  for (let i = 0; i < first; i++) h += '<div></div>';
+  for (let d = 1; d <= last; d++) {
+    const ds = S.calMonth + '-' + String(d).padStart(2, '0');
+    const w = (first + d - 1) % 7;
+    const cls = [S.days.indexOf(ds) >= 0 ? 'on' : '', w === 0 ? 'sun' : w === 6 ? 'sat' : ''].join(' ');
+    h += '<button type="button" class="' + cls + '" data-d="' + ds + '"' + (ds > t ? ' disabled' : '') + '>' + d + '</button>';
+  }
+  $('cal').innerHTML = h;
+  [...$('cal').querySelectorAll('button')].forEach(b => b.onclick = () => {
+    const ds = b.dataset.d, i = S.days.indexOf(ds);
+    if (i >= 0) S.days.splice(i, 1); else S.days.push(ds);
+    b.classList.toggle('on', i < 0);
+    $('dayCount').textContent = S.days.length + '日';
+    calcTrip();
+  });
+  $('dayCount').textContent = S.days.length + '日';
+  calcTrip();
+}
+function moveCal(n) {
+  if (S.days.length && !confirm('月を変えると、選んだ日がクリアされます。よろしいですか？')) return;
+  S.days = []; S.calMonth = shiftMonth(S.calMonth, n); renderCal();
+}
+
+/* ===== 写真（縮小してから送る） ===== */
+async function addFiles(fileList) {
+  const files = [...fileList];
+  for (const f of files) {
+    if (S.photos.length >= MAX_PHOTOS) { toast('写真は' + MAX_PHOTOS + '枚までです'); break; }
+    try {
+      if (f.type === 'application/pdf') {
+        if (f.size > 5 * 1024 * 1024) { toast('PDFは5MBまでです'); continue; }
+        const b64 = await readB64(f);
+        S.photos.push({ name: f.name, mime: 'application/pdf', b64: b64, preview: '' });
+      } else {
+        const r = await shrink(f, 1600, 0.8);
+        S.photos.push({ name: f.name, mime: 'image/jpeg', b64: r.b64, preview: r.url });
+      }
+    } catch (e) { toast('写真を読み込めませんでした'); }
+  }
+  renderPhotos();
+}
+function readB64(f) {
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(f); });
+}
+function shrink(f, max, q) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(f);
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const data = c.toDataURL('image/jpeg', q);
+      URL.revokeObjectURL(url);
+      res({ b64: data.split(',')[1], url: data });
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('image')); };
+    img.src = url;
+  });
+}
+function renderPhotos() {
+  $('photos').innerHTML = S.photos.map((p, i) =>
+    '<div class="ph">' + (p.preview ? '<img src="' + p.preview + '" alt="">' : 'PDF') +
+    '<button type="button" data-i="' + i + '" aria-label="削除">×</button></div>').join('');
+  [...$('photos').querySelectorAll('button')].forEach(b => b.onclick = () => { S.photos.splice(Number(b.dataset.i), 1); renderPhotos(); });
+}
+
+/* ===== 送信 ===== */
+function collect() {
+  const trip = S.type === '出張交通費';
+  const d = {
+    id: S.editing ? S.editing.id : '',
+    type: S.type,
+    date: $('fDate').value,
+    place: $('fPlace').value.trim(),
+    purpose: $('fPurpose').value.trim(),
+    files: S.photos.map(p => ({ name: p.name, mime: p.mime, b64: p.b64 })),
+    keepPhotos: S.editing ? $('keepPhotos').checked : false,
+    noProofReason: $('noProof').checked ? $('noProofReason').value.trim() : '',
+  };
+  if (S.type === '通勤交通費') {
+    d.days = S.days.slice().sort();
+    d.date = d.days.length ? d.days[d.days.length - 1] : '';
+    d.purpose = '通勤';
+    d.lines = [...$('segs').children].map(s => ({
+      from: s.querySelector('.from').value.trim(), to: s.querySelector('.to').value.trim(),
+      mode: s.querySelector('.mode').value, fare: Number(s.querySelector('.amt').value) || 0, round: s.querySelector('.round').checked,
+    }));
+  } else if (trip) {
+    d.lines = [...$('segs').children].map(s => ({
+      from: s.querySelector('.from').value.trim(), to: s.querySelector('.to').value.trim(),
+      mode: s.querySelector('.mode').value, amount: Number(s.querySelector('.amt').value) || 0,
+    }));
+  } else {
+    d.lines = [{ mode: $('fCat').value, amount: Number($('fAmt').value) || 0 }];
+  }
+  return d;
+}
+function validate(d) {
+  if (d.type === '通勤交通費' && !d.days.length) return '出勤した日を選んでください';
+  if (!d.date) return '利用日を入れてください';
+  if (d.date > today()) return '利用日に未来の日付は入れられません';
+  if (!d.place) return d.type === '出張交通費' ? '行き先・訪問先を入れてください' : d.type === '通勤交通費' ? '出勤先を入れてください' : '支払先を入れてください';
+  if (d.type === '通勤交通費') {
+    for (let i = 0; i < d.lines.length; i++) {
+      const l = d.lines[i];
+      if (!l.from || !l.to) return 'ルート' + (i + 1) + 'の出発と到着を入れてください';
+      if (!l.mode) return 'ルート' + (i + 1) + 'の交通手段を選んでください';
+      if (!(l.fare > 0)) return 'ルート' + (i + 1) + 'の片道の運賃を入れてください';
+    }
+  } else if (d.type === '出張交通費') {
+    for (let i = 0; i < d.lines.length; i++) {
+      const l = d.lines[i];
+      if (!l.from || !l.to) return '区間' + (i + 1) + 'の出発と到着を入れてください';
+      if (!l.mode) return '区間' + (i + 1) + 'の交通手段を選んでください';
+      if (!(l.amount > 0)) return '区間' + (i + 1) + 'の金額を入れてください';
+    }
+  } else {
+    if (!d.lines[0].mode) return '区分を選んでください';
+    if (!(d.lines[0].amount > 0)) return '金額を入れてください';
+  }
+  if (!d.purpose) return '目的を入れてください';
+  const hasPhoto = d.files.length || (S.editing && d.keepPhotos && S.editing.photoCount);
+  if (!hasPhoto) {
+    if (d.type === '立替経費' && !$('noProof').checked) return '領収書の写真を付けてください';
+    if (!$('noProof').checked) return '写真を付けるか、「領収書・IC利用履歴がない」にチェックして理由を書いてください';
+    if (!d.noProofReason) return '領収書・IC利用履歴がない理由を書いてください';
+  }
+  return '';
+}
+async function submit() {
+  const d = collect();
+  const msg = validate(d);
+  if (msg) { $('formErr').textContent = msg; $('formErr').classList.remove('hidden'); window.scrollTo(0, 0); return; }
+  $('formErr').classList.add('hidden');
+  $('submitBtn').disabled = true;
+  loading(true, '送信中…');
+  try {
+    const r = await call('submit', { data: d });
+    S.month = r.month; S.list = r.list;
+    renderHome(); show('home');
+    toast(S.editing ? '修正して出し直しました' : '申請しました');
+  } catch (e) {
+    $('formErr').textContent = errMsg(e); $('formErr').classList.remove('hidden'); window.scrollTo(0, 0);
+  } finally {
+    $('submitBtn').disabled = false; loading(false);
+  }
+}
+
+/* ===== ボタンの割り当て ===== */
+$('prevM').onclick = () => loadMonth(shiftMonth(S.month, -1));
+$('nextM').onclick = () => { if (S.month < thisMonth()) loadMonth(shiftMonth(S.month, 1)); };
+$('newTrip').onclick = () => openForm('出張交通費');
+$('newExp').onclick = () => openForm('立替経費');
+$('newCom').onclick = () => openForm('通勤交通費');
+$('calPrev').onclick = () => moveCal(-1);
+$('calNext').onclick = () => { if (S.calMonth < thisMonth()) moveCal(1); };
+$('calClear').onclick = () => { S.days = []; renderCal(); };
+$('fPlace').onchange = () => {
+  if (S.type !== '通勤交通費') return;
+  const saved = S.lastCommute[$('fPlace').value.trim()];
+  const empty = [...$('segs').querySelectorAll('.from,.to,.amt')].every(i => !i.value);
+  if (saved && (empty || confirm('前回の「' + $('fPlace').value.trim() + '」のルートを入れ直しますか？'))) {
+    $('segs').innerHTML = ''; saved.forEach(l => addSeg(l)); calcTrip();
+  }
+};
+$('addSeg').onclick = () => addSeg();
+$('backBtn').onclick = () => { renderHome(); show('home'); };
+$('cancelBtn').onclick = () => { if (confirm('入力した内容を破棄して戻りますか？')) { renderHome(); show('home'); } };
+$('submitBtn').onclick = submit;
+$('camIn').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+$('fileIn').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+$('noProof').onchange = () => $('noProofBox').classList.toggle('hidden', !$('noProof').checked);
+
+/* ===== パソコンで開いたとき ===== */
+const IS_PC = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+if (IS_PC) {
+  $('camBtn').classList.add('hidden');
+  $('pickBtns').style.gridTemplateColumns = '1fr';
+  $('fileBtn').textContent = '写真・PDFを選ぶ';
+  $('dropZone').classList.remove('hidden');
+  const dz = $('dropZone');
+  ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('over'); }));
+  dz.addEventListener('drop', e => { if (e.dataTransfer && e.dataTransfer.files.length) addFiles(e.dataTransfer.files); });
+  // ページのどこかに落としても、ブラウザが画像を開いてしまわないように
+  window.addEventListener('dragover', e => e.preventDefault());
+  window.addEventListener('drop', e => e.preventDefault());
+}
+
+/* ===== ログイン画面 ===== */
+function toLogin() {
+  saveToken(''); S.token = ''; S.list = [];
+  $('codeBox').classList.add('hidden'); $('loginErr').classList.add('hidden'); $('lCode').value = '';
+  loading(false);
+  show('login');
+}
+function loginError(msg) { $('loginErr').textContent = msg; $('loginErr').classList.remove('hidden'); }
+$('sendCode').onclick = async () => {
+  const email = $('lEmail').value.trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { loginError('メールアドレスを正しく入れてください'); return; }
+  $('loginErr').classList.add('hidden');
+  loading(true, 'コードを送っています…');
+  try {
+    await call('requestCode', { email: email });
+    $('codeBox').classList.remove('hidden');
+    $('sendCode').textContent = 'コードをもう一度送る';
+    $('lCode').focus();
+    toast('メールを送りました');
+  } catch (e) { loginError(errMsg(e)); }
+  finally { loading(false); }
+};
+$('verifyBtn').onclick = async () => {
+  const code = $('lCode').value.replace(/\D/g, '');
+  if (code.length !== 6) { loginError('6桁のコードを入れてください'); return; }
+  $('loginErr').classList.add('hidden');
+  loading(true, 'ログイン中…');
+  try {
+    const r = await call('verifyCode', { email: $('lEmail').value.trim(), code: code });
+    S.token = r.token; saveToken(r.token);
+    await start();
+  } catch (e) { loginError(errMsg(e)); loading(false); }
+};
+$('lCode').addEventListener('input', () => { if ($('lCode').value.replace(/\D/g, '').length === 6) $('verifyBtn').click(); });
+$('who').onclick = async () => {
+  if (!confirm('ログアウトしますか？')) return;
+  try { await call('logout', {}); } catch (e) {}
+  toLogin();
+};
+
+/* ===== 起動 ===== */
+async function start() {
+  if (!S.token) { toLogin(); return; }
+  loading(true);
+  try {
+    const r = await call('init', { month: S.month });
+    S.me = { name: r.name, email: r.email };
+    S.list = r.list;
+    S.lastCommute = r.lastCommute || {};
+    $('who').textContent = r.name;
+    if (!(window.google && google.script && google.script.run) && !API_URL && !document.getElementById('demoNote')) {
+      document.querySelector('.wrap').insertAdjacentHTML('afterbegin',
+        '<div class="rules" id="demoNote" style="margin-top:12px"><b>デモ表示です。</b>入力した内容は保存されません。</div>');
+    }
+    renderHome();
+    show('home');
+  } catch (e) {
+    if (!S.token) return;  // ログイン画面に戻った
+    $('list').innerHTML = '<div class="err">' + esc(errMsg(e)) + '</div>';
+    show('home');
+    $('newbar').classList.add('hidden');
+  } finally { loading(false); }
+}
+start();
+
+/* ===== 手元での確認用ダミー（Apps Script上では使われません） ===== */
+const Mock = {
+  data: [
+    { id: 'd1', type: '出張交通費', date: thisMonth() + '-02', place: '東京（○○株式会社）', purpose: '○○社との定例打合せ', status: 'OK', reason: '', check: '', photoCount: 2, noProofReason: '',
+      lines: [{ from: '新大阪', to: '東京', mode: '新幹線', amount: 14720 }, { from: '東京', to: '品川', mode: '電車', amount: 180 }, { from: '品川', to: '新大阪', mode: '新幹線', amount: 14970 }], total: 29870 },
+    { id: 'd2', type: '立替経費', date: thisMonth() + '-03', place: 'アスクル', purpose: '中津オフィスの備品', status: '要修正', reason: '領収書の宛名が個人名になっています。会社名で再発行をお願いします。', check: '', photoCount: 1, noProofReason: '',
+      lines: [{ from: '', to: '', mode: '消耗品・備品', amount: 4320 }], total: 4320 },
+  ],
+  api(action, p) {
+    if (action === 'requestCode') return { ok: true };
+    if (action === 'verifyCode') { if (p.code !== '123456') throw new Error('コードが違います（デモでは 123456）'); return { token: 'demo-token', name: '福本 翔（デモ）' }; }
+    if (!p.token) throw new Error('AUTH_REQUIRED');
+    if (action === 'logout') return { ok: true };
+    const month = p.month || (p.data && p.data.date && p.data.date.slice(0, 7)) || thisMonth();
+    const list = m => this.data.filter(a => a.date.slice(0, 7) === m).sort((a, b) => (a.date < b.date ? 1 : -1));
+    if (action === 'init') return { name: '福本 翔（デモ）', email: 'demo@example.com', list: list(month),
+      lastCommute: { '心斎橋事務所': [{ from: '四条畷', to: '天満宮', mode: '電車', fare: 480, round: true }, { from: '南森町', to: '長堀橋', mode: '電車', fare: 380, round: true }] } };
+    if (action === 'list') return { list: list(month) };
+    if (action === 'withdraw') { const a = this.data.find(x => x.id === p.id); a.status = '取下げ'; return { list: list(a.date.slice(0, 7)) }; }
+    if (action === 'submit') {
+      const d = p.data;
+      const total = d.lines.reduce((s, l) => s + (l.amount || 0), 0);
+      const keep = d.id ? (this.data.find(x => x.id === d.id) || {}).photoCount || 0 : 0;
+      const rec = { id: d.id || 'd' + Date.now(), type: d.type, date: d.date, place: d.place, purpose: d.purpose, status: '確認待ち', reason: '',
+        check: total >= 100000 ? '高額（' + total.toLocaleString() + '円）' : '', photoCount: (d.keepPhotos ? keep : 0) + d.files.length, noProofReason: d.noProofReason,
+        days: d.days || [],
+        lines: d.lines.map(l => ({ from: l.from || '', to: l.to || '', mode: l.mode, fare: l.fare || 0, round: !!l.round,
+          amount: d.type === '通勤交通費' ? l.fare * (l.round ? 2 : 1) * d.days.length : l.amount })), total: 0 };
+      rec.total = rec.lines.reduce((s, l) => s + l.amount, 0);
+      this.data = this.data.filter(x => x.id !== rec.id).concat([rec]);
+      return { id: rec.id, month: d.date.slice(0, 7), list: list(d.date.slice(0, 7)) };
+    }
+    throw new Error('不明な操作');
+  },
+};
+</script>
+</body>
+</html>
