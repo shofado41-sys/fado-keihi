@@ -107,6 +107,35 @@
   .calhead button { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); font-size: 18px; cursor: pointer; color: var(--ink); }
   .rt { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 15px; }
   .rt input { width: 20px; height: 20px; }
+  input[type=time] { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; border: 1px solid #C8C2B4; border-radius: 10px; background: #fff; color: var(--ink); -webkit-appearance: none; min-height: 46px; }
+  .tabs { display: flex; gap: 4px; background: #E6E3DB; border-radius: 12px; padding: 4px; margin: 12px 0 0; }
+  .tabs button { flex: 1; border: 0; background: transparent; padding: 10px; border-radius: 9px; font: inherit; font-weight: 700; color: var(--body); cursor: pointer; }
+  .tabs button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 12px; text-align: center; }
+  .stats b { display: block; font-size: 19px; }
+  .stats span { font-size: 12px; color: var(--muted); }
+  .krow { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 11px 14px; margin-bottom: 6px; font: inherit; color: inherit; cursor: pointer; }
+  .krow.off { background: #EEECE6; }
+  .krow .d { font-weight: 700; white-space: nowrap; }
+  .krow .d.sun { color: #B42318; } .krow .d.sat { color: #1F4E9E; }
+  .krow .v { font-size: 14px; color: var(--ink); text-align: right; }
+  .krow .v small { display: block; font-size: 12px; color: var(--muted); }
+  .krow .v.none { color: var(--muted); }
+  .krow:disabled { cursor: default; }
+  .kb { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; margin-right: 6px; background: var(--blue-bg); color: #1F4E9E; }
+  .kb.有給 { background: var(--ok-bg); color: var(--ok); } .kb.欠勤 { background: #EEE; color: #666; } .kb.遅刻, .kb.早退 { background: var(--warn-bg); color: var(--warn); }
+  .kst-未提出 { background: var(--wait-bg); color: var(--wait); }
+  .kst-提出済み { background: var(--blue-bg); color: #1F4E9E; }
+  .kst-OK { background: var(--ok-bg); color: var(--ok); }
+  .kst-要修正 { background: var(--warn-bg); color: var(--warn); }
+  .kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+  .kinds button { padding: 9px 16px; border-radius: 999px; border: 1px solid var(--line); background: #fff; font: inherit; color: var(--ink); cursor: pointer; }
+  .kinds button.on { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 700; }
+  .defrow { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; }
+  .defrow button { flex: none; width: auto; padding: 8px 14px; }
+  .autohint { font-size: 13px; background: var(--ok-bg); color: var(--ok); border-radius: 10px; padding: 8px 10px; margin-top: 8px; }
+  .grid3 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,1fr); gap: 8px; }
+  .grid3 input, .grid3 select { min-width: 0; padding-left: 8px; padding-right: 8px; }
 </style>
 </head>
 <body>
@@ -117,6 +146,10 @@
 </div></header>
 
 <div class="wrap">
+  <div class="tabs hidden" id="tabs">
+    <button type="button" data-tab="home" class="on">経費</button>
+    <button type="button" data-tab="kintai">勤怠</button>
+  </div>
   <!-- ログイン -->
   <section id="v-login" class="hidden">
     <h2>ログイン</h2>
@@ -167,6 +200,7 @@
     <div id="daysBox">
       <label class="f">出勤した日<span class="req">必須</span></label>
       <div class="hint" style="margin-top:-2px">出勤した日をタップして選びます（1か月分まとめてOK）。</div>
+      <div class="autohint hidden" id="autoHint"></div>
       <div class="calhead" style="margin-top:8px">
         <button type="button" id="calPrev" aria-label="前の月">‹</button>
         <b id="calLabel"></b>
@@ -237,12 +271,106 @@
   <section id="v-detail" class="hidden">
     <div id="detail"></div>
   </section>
+
+  <!-- 勤怠：月の一覧 -->
+  <section id="v-kintai" class="hidden">
+    <div class="month">
+      <button type="button" id="ktPrev" aria-label="前の月">‹</button>
+      <b id="ktMonthLabel"></b>
+      <button type="button" id="ktNext" aria-label="次の月">›</button>
+    </div>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center"><b>この月の勤怠</b><span class="pill" id="ktStatus"></span></div>
+      <div class="why hidden" id="ktReason" style="font-size:14px;color:var(--warn);margin-top:6px"></div>
+      <div class="stats">
+        <div><b id="ktDays">0</b><span>出勤日数</span></div>
+        <div><b id="ktWork">0:00</b><span>稼働時間</span></div>
+        <div><b id="ktOver">0:00</b><span>残業時間</span></div>
+        <div><b id="ktPaid">0</b><span>有給</span></div>
+      </div>
+    </div>
+    <div class="card defrow">
+      <div><div class="sub">いつもの時間</div><b id="ktDefLabel"></b></div>
+      <button type="button" class="btn" id="ktDefBtn">変更</button>
+    </div>
+    <p class="hint" id="ktHelp">日付を押すと、その日の勤怠を入れたり直したりできます。</p>
+    <div id="ktList"></div>
+  </section>
+
+  <!-- 勤怠：1日の入力 -->
+  <section id="v-kday" class="hidden">
+    <h2 id="kdTitle"></h2>
+    <div id="kdErr" class="err hidden"></div>
+    <label class="f">区分</label>
+    <div class="kinds" id="kdKinds"></div>
+    <div id="kdTimes">
+      <div class="grid3">
+        <div><label class="f" for="kdStart">出勤</label><input type="time" id="kdStart" step="300"></div>
+        <div><label class="f" for="kdEnd">退勤</label><input type="time" id="kdEnd" step="300"></div>
+        <div><label class="f" for="kdBrk">休憩</label><select id="kdBrk"></select></div>
+      </div>
+      <div class="sumline"><span>稼働時間</span><span id="kdCalc"></span></div>
+    </div>
+    <div class="rules hidden" id="kdNote"></div>
+    <label class="f" for="kdMemo">備考</label>
+    <textarea id="kdMemo" placeholder="例：電車遅延のため遅刻"></textarea>
+    <div class="stack">
+      <button type="button" class="btn primary" id="kdSave">保存する</button>
+      <button type="button" class="btn danger" id="kdDel">この日の記録を消す</button>
+      <button type="button" class="btn" id="kdCancel">やめる</button>
+    </div>
+  </section>
+
+  <!-- 勤怠：まとめて入力 -->
+  <section id="v-kbulk" class="hidden">
+    <h2>まとめて入力</h2>
+    <div class="rules">同じ時間で働いた日をまとめて「出勤」で入れます。時間が違う日は、あとで一覧から1日ずつ直してください。</div>
+    <div id="kbErr" class="err hidden"></div>
+    <label class="f">出勤した日</label>
+    <div class="calhead"><span></span><b id="kbLabel"></b><span></span></div>
+    <div class="cal" id="kbCal"></div>
+    <div class="sumline"><span id="kbCount">0日</span><span></span></div>
+    <div class="grid2">
+      <button type="button" class="btn" id="kbWeekdays">平日を全部選ぶ</button>
+      <button type="button" class="btn" id="kbClear">選択をクリア</button>
+    </div>
+    <div class="grid3">
+      <div><label class="f" for="kbStart">出勤</label><input type="time" id="kbStart" step="300"></div>
+      <div><label class="f" for="kbEnd">退勤</label><input type="time" id="kbEnd" step="300"></div>
+      <div><label class="f" for="kbBrk">休憩</label><select id="kbBrk"></select></div>
+    </div>
+    <div class="check"><input type="checkbox" id="kbSaveDef"><label for="kbSaveDef">この時間を「いつもの時間」にする</label></div>
+    <div class="stack">
+      <button type="button" class="btn primary" id="kbSave">選んだ日を保存する</button>
+      <button type="button" class="btn" id="kbCancel">やめる</button>
+    </div>
+  </section>
+
+  <!-- 勤怠：いつもの時間 -->
+  <section id="v-kdef" class="hidden">
+    <h2>いつもの時間</h2>
+    <p class="hint">新しく勤怠を入れるときに、最初から入る時間です。</p>
+    <div id="kfErr" class="err hidden"></div>
+    <div class="grid3">
+      <div><label class="f" for="kfStart">出勤</label><input type="time" id="kfStart" step="300"></div>
+      <div><label class="f" for="kfEnd">退勤</label><input type="time" id="kfEnd" step="300"></div>
+      <div><label class="f" for="kfBrk">休憩</label><select id="kfBrk"></select></div>
+    </div>
+    <div class="stack">
+      <button type="button" class="btn primary" id="kfSave">保存する</button>
+      <button type="button" class="btn" id="kfCancel">やめる</button>
+    </div>
+  </section>
 </div>
 
 <div class="newbar" id="newbar"><div class="in">
   <button type="button" class="btn primary" id="newTrip">営業交通費</button>
   <button type="button" class="btn primary" id="newExp">立替経費</button>
   <button type="button" class="btn primary" id="newCom">通勤交通費</button>
+</div></div>
+<div class="newbar hidden" id="ktbar"><div class="in">
+  <button type="button" class="btn" id="ktBulk">まとめて入力</button>
+  <button type="button" class="btn primary" id="ktSubmit">提出する</button>
 </div></div>
 
 <div id="loading"><div class="box" id="loadingMsg">読み込み中…</div></div>
@@ -305,12 +433,20 @@ function loading(on, msg) { $('loadingMsg').textContent = msg || '読み込み�
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._t); t._t = setTimeout(() => { t.style.display = 'none'; }, 2400); }
 
 /* ===== 画面の切り替え ===== */
+const VIEWS = ['login', 'home', 'form', 'detail', 'kintai', 'kday', 'kbulk', 'kdef'];
+const TOP = ['login', 'home', 'kintai'];
 function show(view) {
-  ['login', 'home', 'form', 'detail'].forEach(v => $('v-' + v).classList.toggle('hidden', v !== view));
+  VIEWS.forEach(v => $('v-' + v).classList.toggle('hidden', v !== view));
+  S.view = view;
+  if (view === 'home' || view === 'kintai') S.tab = view;
   $('who').classList.toggle('hidden', view === 'login');
+  $('tabs').classList.toggle('hidden', view !== 'home' && view !== 'kintai');
+  [...$('tabs').children].forEach(b => b.classList.toggle('on', b.dataset.tab === view));
   $('newbar').classList.toggle('hidden', view !== 'home');
-  $('backBtn').classList.toggle('hidden', view === 'home' || view === 'login');
-  $('title').classList.toggle('hidden', view !== 'home' && view !== 'login');
+  $('ktbar').classList.toggle('hidden', view !== 'kintai' || ktLocked());
+  $('backBtn').textContent = view.charAt(0) === 'k' ? '‹ 勤怠へ' : '‹ 一覧へ';
+  $('backBtn').classList.toggle('hidden', TOP.indexOf(view) >= 0);
+  $('title').classList.toggle('hidden', TOP.indexOf(view) < 0);
   window.scrollTo(0, 0);
 }
 
@@ -426,6 +562,8 @@ function openForm(type, edit) {
     const lines = edit && edit.lines.length ? edit.lines : (S.lastCommute[place] || [{ round: true }]);
     lines.forEach(l => addSeg(l));
     renderCal();
+    $('autoHint').classList.add('hidden');
+    if (!edit) linkKintai();
   } else if (trip) {
     const lines = edit && edit.lines.length ? edit.lines : [{}, {}];
     lines.forEach(l => addSeg(l));
@@ -509,6 +647,8 @@ function renderCal() {
 function moveCal(n) {
   if (S.days.length && !confirm('月を変えると、選んだ日がクリアされます。よろしいですか？')) return;
   S.days = []; S.calMonth = shiftMonth(S.calMonth, n); renderCal();
+  $('autoHint').classList.add('hidden');
+  if (!S.editing) linkKintai();
 }
 
 /* ===== 写真（縮小してから送る） ===== */
@@ -656,8 +796,212 @@ $('fPlace').onchange = () => {
   }
 };
 $('addSeg').onclick = () => addSeg();
-$('backBtn').onclick = () => { renderHome(); show('home'); };
+$('backBtn').onclick = () => { if (S.view.charAt(0) === 'k') { renderKintai(); show('kintai'); } else { renderHome(); show('home'); } };
 $('cancelBtn').onclick = () => { if (confirm('入力した内容を破棄して戻りますか？')) { renderHome(); show('home'); } };
+
+/* ===== 勤怠 ===== */
+const KT_KINDS = ['出勤', '遅刻', '早退', '有給', '欠勤'];
+const KT_WORK = ['出勤', '遅刻', '早退'];
+const BRKS = ['0:00', '0:15', '0:30', '0:45', '1:00', '1:15', '1:30', '2:00'];
+const WD = '日月火水木金土';
+function wdOf(ds) { const p = ds.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]).getDay(); }
+function daysOf(month) { const p = month.split('-').map(Number); const n = new Date(p[0], p[1], 0).getDate(); return Array.from({ length: n }, (_, i) => month + '-' + String(i + 1).padStart(2, '0')); }
+function mins(t) { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; }
+function hstr(h) { const x = Math.round((Number(h) || 0) * 60); return Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0'); }
+function t2(t) { const m = mins(t); return m === null ? '' : String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
+function dayLabel(ds) { return Number(ds.slice(5, 7)) + '月' + Number(ds.slice(8)) + '日（' + WD.charAt(wdOf(ds)) + '）'; }
+function ktLocked() { return !!(S.kt && S.kt.submit && S.kt.submit.status === 'OK'); }
+function fillBrk(id, v) { $(id).innerHTML = BRKS.map(b => '<option' + (b === v ? ' selected' : '') + '>' + b + '</option>').join(''); if (BRKS.indexOf(v) < 0 && v) $(id).insertAdjacentHTML('beforeend', '<option selected>' + esc(v) + '</option>'); }
+function ktByDate() { const m = {}; (S.kt.days || []).forEach(d => { m[d.date] = d; }); return m; }
+
+async function loadKt(month) {
+  loading(true);
+  try { S.kt = await call('ktGet', { month: month }); renderKintai(); show('kintai'); }
+  catch (e) { alert(errMsg(e)); }
+  finally { loading(false); }
+}
+
+function renderKintai() {
+  const k = S.kt; if (!k) return;
+  const p = k.month.split('-');
+  $('ktMonthLabel').textContent = p[0] + '年' + Number(p[1]) + '月';
+  $('ktNext').disabled = k.month >= shiftMonth(thisMonth(), 1);
+  const st = k.submit.status;
+  $('ktStatus').className = 'pill kst-' + st; $('ktStatus').textContent = st;
+  $('ktReason').classList.toggle('hidden', !(st === '要修正' && k.submit.reason));
+  $('ktReason').textContent = '修正してください：' + (k.submit.reason || '');
+  const work = k.days.filter(d => KT_WORK.indexOf(d.kind) >= 0);
+  $('ktDays').textContent = work.length + '日';
+  $('ktWork').textContent = hstr(work.reduce((s, d) => s + d.work, 0));
+  $('ktOver').textContent = hstr(k.days.reduce((s, d) => s + d.over, 0));
+  $('ktPaid').textContent = k.days.filter(d => d.kind === '有給').length + '日';
+  const df = k.defaults;
+  $('ktDefLabel').textContent = df.start + '〜' + df.end + '（休憩' + df.brk + '）';
+  $('ktDefBtn').classList.toggle('hidden', ktLocked());
+  $('ktHelp').textContent = ktLocked() ? '確認済みの月です。直したいときは管理者に連絡してください。' : '日付を押すと、その日の勤怠を入れたり直したりできます。';
+  $('ktSubmit').textContent = st === '提出済み' ? '提出し直す' : st === '要修正' ? '直して提出する' : '提出する';
+  const by = ktByDate(), t = today();
+  $('ktList').innerHTML = daysOf(k.month).map(ds => {
+    const e = by[ds], w = wdOf(ds);
+    const dcls = w === 0 ? 'sun' : w === 6 ? 'sat' : '';
+    let v;
+    if (e) {
+      if (e.kind === '有給') v = '<span class="kb 有給">有給</span>8:00扱い';
+      else if (e.kind === '欠勤') v = '<span class="kb 欠勤">欠勤</span>';
+      else v = (e.kind !== '出勤' ? '<span class="kb ' + e.kind + '">' + e.kind + '</span>' : '') + esc(e.start + '〜' + e.end) +
+        '<small>稼働 ' + hstr(e.work) + (e.over ? '・残業 ' + hstr(e.over) : '') + '</small>';
+    } else {
+      v = '<span>' + (ds > t ? '' : (w === 0 || w === 6) ? '−' : '未入力') + '</span>';
+    }
+    return '<button type="button" class="krow' + (!e && (w === 0 || w === 6) ? ' off' : '') + '" data-d="' + ds + '"' + (ktLocked() ? ' disabled' : '') + '>' +
+      '<span class="d ' + dcls + '">' + Number(ds.slice(8)) + '日（' + WD.charAt(w) + '）</span><span class="v' + (e ? '' : ' none') + '">' + v + '</span></button>';
+  }).join('');
+  [...$('ktList').querySelectorAll('.krow')].forEach(b => b.onclick = () => openKday(b.dataset.d));
+  $('ktbar').classList.toggle('hidden', S.view !== 'kintai' || ktLocked());
+}
+
+/* 1日の入力 */
+function openKday(ds) {
+  const e = ktByDate()[ds];
+  const df = S.kt.defaults;
+  S.kd = { date: ds, kind: e ? e.kind : (ds > today() ? '有給' : '出勤'), exists: !!e };
+  $('kdTitle').textContent = dayLabel(ds);
+  $('kdErr').classList.add('hidden');
+  $('kdStart').value = t2(e && e.start ? e.start : df.start);
+  $('kdEnd').value = t2(e && e.end ? e.end : df.end);
+  fillBrk('kdBrk', e && e.brk ? e.brk : df.brk);
+  $('kdMemo').value = e ? e.note : '';
+  $('kdDel').classList.toggle('hidden', !e);
+  renderKinds();
+  show('kday');
+}
+function renderKinds() {
+  const future = S.kd.date > today();
+  $('kdKinds').innerHTML = KT_KINDS.map(k => '<button type="button" data-k="' + k + '" class="' + (k === S.kd.kind ? 'on' : '') + '"' + (future && k !== '有給' ? ' disabled style="opacity:.4"' : '') + '>' + k + '</button>').join('');
+  [...$('kdKinds').children].forEach(b => b.onclick = () => { S.kd.kind = b.dataset.k; renderKinds(); });
+  const noTime = S.kd.kind === '有給' || S.kd.kind === '欠勤';
+  $('kdTimes').classList.toggle('hidden', noTime);
+  $('kdNote').classList.toggle('hidden', !noTime);
+  $('kdNote').textContent = S.kd.kind === '有給' ? '有給は 9:00〜18:00（8時間）として記録されます。' : '欠勤の日は時間を入れなくて大丈夫です。';
+  $('kdMemo').placeholder = S.kd.kind === '遅刻' ? '例：電車遅延のため遅刻' : S.kd.kind === '早退' ? '例：通院のため早退' : '';
+  kdCalc();
+}
+function kdCalc() {
+  const s = mins($('kdStart').value), e = mins($('kdEnd').value), b = mins($('kdBrk').value);
+  if (s === null || e === null || e <= s) { $('kdCalc').textContent = '−'; return; }
+  const w = e - s - b;
+  $('kdCalc').textContent = w > 0 ? hstr(w / 60) + (w > 480 ? '（残業 ' + hstr((w - 480) / 60) + '）' : '') : '−';
+}
+['kdStart', 'kdEnd', 'kdBrk'].forEach(id => { $(id).addEventListener('input', kdCalc); $(id).addEventListener('change', kdCalc); });
+async function ktSave(payload, okMsg, errBox) {
+  loading(true, '保存中…');
+  try {
+    S.kt = await call('ktSave', Object.assign({ month: S.kt.month }, payload));
+    renderKintai(); show('kintai'); toast(okMsg);
+  } catch (e) {
+    $(errBox).textContent = errMsg(e); $(errBox).classList.remove('hidden'); window.scrollTo(0, 0);
+  } finally { loading(false); }
+}
+$('kdSave').onclick = () => ktSave({ entries: [{ date: S.kd.date, kind: S.kd.kind, start: $('kdStart').value, end: $('kdEnd').value, brk: $('kdBrk').value, note: $('kdMemo').value.trim() }] }, '保存しました', 'kdErr');
+$('kdDel').onclick = () => { if (confirm(dayLabel(S.kd.date) + 'の記録を消しますか？')) ktSave({ removes: [S.kd.date] }, '消しました', 'kdErr'); };
+$('kdCancel').onclick = () => { renderKintai(); show('kintai'); };
+
+/* まとめて入力 */
+function openKbulk() {
+  const df = S.kt.defaults;
+  S.kb = [];
+  $('kbErr').classList.add('hidden');
+  $('kbStart').value = t2(df.start); $('kbEnd').value = t2(df.end); fillBrk('kbBrk', df.brk);
+  $('kbSaveDef').checked = false;
+  renderKbCal();
+  show('kbulk');
+}
+function renderKbCal() {
+  const month = S.kt.month, p = month.split('-').map(Number), by = ktByDate(), t = today();
+  $('kbLabel').textContent = p[0] + '年' + p[1] + '月';
+  const first = new Date(p[0], p[1] - 1, 1).getDay();
+  let h = WD.split('').map(w => '<div class="dow">' + w + '</div>').join('');
+  for (let i = 0; i < first; i++) h += '<div></div>';
+  daysOf(month).forEach((ds, i) => {
+    const w = (first + i) % 7;
+    const cls = [S.kb.indexOf(ds) >= 0 ? 'on' : '', w === 0 ? 'sun' : w === 6 ? 'sat' : ''].join(' ');
+    h += '<button type="button" class="' + cls + '" data-d="' + ds + '"' + (ds > t ? ' disabled' : '') + ' style="' + (by[ds] && S.kb.indexOf(ds) < 0 ? 'box-shadow: inset 0 -3px 0 #9CC5A1' : '') + '">' + (i + 1) + '</button>';
+  });
+  $('kbCal').innerHTML = h;
+  [...$('kbCal').querySelectorAll('button')].forEach(b => b.onclick = () => {
+    const i = S.kb.indexOf(b.dataset.d);
+    if (i >= 0) S.kb.splice(i, 1); else S.kb.push(b.dataset.d);
+    renderKbCal();
+  });
+  $('kbCount').textContent = S.kb.length + '日を選択中（緑の線＝入力済みの日）';
+}
+$('kbWeekdays').onclick = () => {
+  const by = ktByDate(), t = today();
+  S.kb = daysOf(S.kt.month).filter(ds => ds <= t && !by[ds] && wdOf(ds) !== 0 && wdOf(ds) !== 6);
+  renderKbCal();
+};
+$('kbClear').onclick = () => { S.kb = []; renderKbCal(); };
+$('kbSave').onclick = () => {
+  if (!S.kb.length) { $('kbErr').textContent = '日付を選んでください'; $('kbErr').classList.remove('hidden'); return; }
+  const by = ktByDate();
+  const over = S.kb.filter(d => by[d]).length;
+  if (over && !confirm('入力済みの' + over + '日も、この時間で上書きします。よろしいですか？')) return;
+  const t = { start: $('kbStart').value, end: $('kbEnd').value, brk: $('kbBrk').value };
+  const payload = { entries: S.kb.slice().sort().map(d => ({ date: d, kind: '出勤', start: t.start, end: t.end, brk: t.brk, note: by[d] && by[d].kind === '出勤' ? by[d].note : '' })) };
+  if ($('kbSaveDef').checked) payload.defaults = t;
+  ktSave(payload, S.kb.length + '日分を保存しました', 'kbErr');
+};
+$('kbCancel').onclick = () => { renderKintai(); show('kintai'); };
+
+/* いつもの時間 */
+$('ktDefBtn').onclick = () => {
+  const df = S.kt.defaults;
+  $('kfErr').classList.add('hidden');
+  $('kfStart').value = t2(df.start); $('kfEnd').value = t2(df.end); fillBrk('kfBrk', df.brk);
+  show('kdef');
+};
+$('kfSave').onclick = () => ktSave({ defaults: { start: $('kfStart').value, end: $('kfEnd').value, brk: $('kfBrk').value } }, 'いつもの時間を保存しました', 'kfErr');
+$('kfCancel').onclick = () => { renderKintai(); show('kintai'); };
+
+/* 提出 */
+$('ktSubmit').onclick = async () => {
+  const k = S.kt, by = ktByDate(), t = today();
+  const missing = daysOf(k.month).filter(ds => ds <= t && !by[ds] && wdOf(ds) !== 0 && wdOf(ds) !== 6).length;
+  const msg = (k.month.slice(5) * 1) + '月の勤怠（' + k.days.length + '日分）を提出しますか？' + (missing ? '\n\n※ 未入力の平日が' + missing + '日あります。休みの日ならそのままで大丈夫です。' : '');
+  if (!confirm(msg)) return;
+  loading(true, '提出中…');
+  try { S.kt = await call('ktSubmit', { month: k.month }); renderKintai(); toast('提出しました'); }
+  catch (e) { alert(errMsg(e)); }
+  finally { loading(false); }
+};
+$('ktBulk').onclick = openKbulk;
+$('ktPrev').onclick = () => loadKt(shiftMonth(S.kt.month, -1));
+$('ktNext').onclick = () => loadKt(shiftMonth(S.kt.month, 1));
+[...$('tabs').children].forEach(b => b.onclick = () => {
+  if (b.dataset.tab === 'home') { renderHome(); show('home'); }
+  else if (S.kt) { renderKintai(); show('kintai'); }
+  else loadKt(thisMonth());
+});
+
+/* 通勤交通費：勤怠の出勤日を自動で入れる */
+async function linkKintai() {
+  await null;  // 画面の切り替えが終わってから
+  const month = S.calMonth;
+  try {
+    const k = (S.kt && S.kt.month === month) ? S.kt : await call('ktGet', { month: month });
+    if (S.type !== '通勤交通費' || S.calMonth !== month || S.days.length || S.view !== 'form') return;
+    const hint = $('autoHint');
+    if (!k.days.length) { hint.textContent = 'この月の勤怠がまだ入っていないので、出勤した日をタップして選んでください。'; hint.classList.remove('hidden'); return; }
+    const used = {}; (k.commuteUsed || []).forEach(u => { used[u.date] = true; });
+    const work = k.days.filter(d => KT_WORK.indexOf(d.kind) >= 0 && d.date <= today()).map(d => d.date);
+    const pick = work.filter(d => !used[d]);
+    S.days = pick; renderCal();
+    hint.textContent = '勤怠から出勤日' + pick.length + '日を入れました。' +
+      (work.length > pick.length ? '（ほかの通勤交通費の申請に入っている' + (work.length - pick.length) + '日は除いています）' : '') +
+      '在宅や別の事務所の日は、タップして外してください。';
+    hint.classList.remove('hidden');
+  } catch (e) { /* 勤怠が読めなくても、手で選べばよい */ }
+}
 $('submitBtn').onclick = submit;
 $('camIn').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
 $('fileIn').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
@@ -762,6 +1106,29 @@ const Mock = {
     if (action === 'init') return { name: '福本 翔（デモ）', email: 'demo@example.com', list: list(month),
       lastCommute: { '心斎橋事務所': [{ from: '四条畷', to: '天満宮', mode: '電車', fare: 480, round: true }, { from: '南森町', to: '長堀橋', mode: '電車', fare: 380, round: true }] } };
     if (action === 'list') return { list: list(month) };
+    if (action.indexOf('kt') === 0) {
+      const kd = this.kt || (this.kt = { days: {}, sub: {}, def: { start: '10:00', end: '19:00', brk: '1:00' } });
+      const m = p.month;
+      const out = () => ({ month: m, days: Object.values(kd.days).filter(d => d.date.slice(0, 7) === m).sort((a, b) => (a.date < b.date ? -1 : 1)),
+        defaults: kd.def, submit: kd.sub[m] || { status: '未提出', at: '', reason: '' },
+        commuteUsed: [].concat(...this.data.filter(a => a.type === '通勤交通費' && a.status !== '取下げ').map(a => a.days.map(d => ({ date: d, id: a.id })))) });
+      if (action === 'ktSave') {
+        if (p.defaults) kd.def = p.defaults;
+        (p.entries || []).forEach(e => {
+          const mm = x => { const q = /^(\d+):(\d+)/.exec(x || ''); return q ? q[1] * 60 + q[2] * 1 : null; };
+          if (e.kind === '有給') kd.days[e.date] = { date: e.date, kind: e.kind, start: '9:00', end: '18:00', brk: '1:00', work: 8, over: 0, note: e.note };
+          else if (e.kind === '欠勤') kd.days[e.date] = { date: e.date, kind: e.kind, start: '', end: '', brk: '', work: 0, over: 0, note: e.note };
+          else {
+            const w = mm(e.end) - mm(e.start) - mm(e.brk);
+            if (!(mm(e.end) > mm(e.start)) || w <= 0) throw new Error(Number(e.date.slice(8)) + '日：時間が正しくありません');
+            kd.days[e.date] = { date: e.date, kind: e.kind, start: e.start.replace(/^0/, ''), end: e.end.replace(/^0/, ''), brk: e.brk, work: w / 60, over: Math.max(0, w - 480) / 60, note: e.note };
+          }
+        });
+        (p.removes || []).forEach(d => { delete kd.days[d]; });
+      }
+      if (action === 'ktSubmit') kd.sub[m] = { status: '提出済み', at: 'now', reason: '' };
+      return out();
+    }
     if (action === 'withdraw') { const a = this.data.find(x => x.id === p.id); a.status = '取下げ'; return { list: list(a.date.slice(0, 7)) }; }
     if (action === 'submit') {
       const d = p.data;
