@@ -136,6 +136,11 @@
   .autohint { font-size: 13px; background: var(--ok-bg); color: var(--ok); border-radius: 10px; padding: 8px 10px; margin-top: 8px; }
   .grid3 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,1fr); gap: 8px; }
   .grid3 input, .grid3 select { min-width: 0; padding-left: 8px; padding-right: 8px; }
+  .aibtn { display: flex; align-items: center; justify-content: center; gap: 8px; background: #EFE9FC; border-color: #C9B8F2; color: #4B2BA8; margin: 4px 0 6px; }
+  .aires { font-size: 14px; border-radius: 10px; padding: 10px 12px; margin: 6px 0 4px; background: #EFE9FC; color: #4B2BA8; }
+  .aires.warn { background: var(--warn-bg); color: var(--warn); }
+  .aifill { background: #EFE9FC !important; border-color: #B9A3EE !important; }
+  .aichk { background: var(--warn-bg) !important; border-color: #E3A86B !important; }
 </style>
 </head>
 <body>
@@ -187,6 +192,11 @@
     <h2 id="formTitle"></h2>
     <div class="rules" id="rulesBox"></div>
     <div id="formErr" class="err hidden"></div>
+    <div id="aiBox">
+      <label class="btn aibtn" for="aiIn"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="7" width="17" height="12.5" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="11" cy="13.2" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 7l1.4-2.4h3.2L14 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M20 1.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z" fill="currentColor"/></svg><span id="aiLbl">領収書を撮って自動入力</span></label>
+      <input type="file" id="aiIn" accept="image/*" capture="environment" class="hidden">
+      <div class="aires hidden" id="aiRes"></div>
+    </div>
 
     <div id="dateBox">
       <label class="f" for="fDate">利用日<span class="req">必須</span></label>
@@ -541,6 +551,9 @@ function openForm(type, edit, copy) {
   $('tripBox').classList.toggle('hidden', !(trip || com));
   $('expBox').classList.toggle('hidden', trip || com);
   $('dateBox').classList.toggle('hidden', com);
+  $('aiBox').classList.toggle('hidden', com);
+  $('aiRes').classList.add('hidden');
+  document.querySelectorAll('.aifill,.aichk').forEach(el => el.classList.remove('aifill', 'aichk'));
   $('daysBox').classList.toggle('hidden', !com);
   $('purposeBox').classList.toggle('hidden', com);
   $('segLabel').innerHTML = (com ? '通勤ルート' : '区間') + '<span class="req">必須</span>';
@@ -1011,12 +1024,64 @@ $('camIn').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
 $('fileIn').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
 $('noProof').onchange = () => $('noProofBox').classList.toggle('hidden', !$('noProof').checked);
 
+/* ===== 領収書の写真から自動入力 ===== */
+function aiMark(el, chk) {
+  el.classList.remove('aifill', 'aichk'); el.classList.add(chk ? 'aichk' : 'aifill');
+  const off = () => el.classList.remove('aifill', 'aichk');
+  el.addEventListener('input', off, { once: true }); el.addEventListener('change', off, { once: true });
+}
+function showAi(msg, warn) { const b = $('aiRes'); b.textContent = msg; b.className = 'aires' + (warn ? ' warn' : ''); }
+$('aiIn').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  if (S.photos.length >= MAX_PHOTOS) { toast('写真は' + MAX_PHOTOS + '枚までです'); return; }
+  let r;
+  try { r = await shrink(f, 1600, 0.8); } catch (err) { toast('写真を読み込めませんでした'); return; }
+  S.photos.push({ name: f.name || 'receipt.jpg', mime: 'image/jpeg', b64: r.b64, preview: r.url });
+  renderPhotos();
+  loading(true, '読み取り中…（10秒ほどかかります）');
+  try { applyOcr(await call('ocr', { b64: r.b64 })); }
+  catch (err) { showAi('読み取れませんでした（写真は添付しました）。下の欄に入力してください。', true); }
+  finally { loading(false); }
+};
+function applyOcr(o) {
+  if (!o || !o.found) { showAi('文字を読み取れませんでした（写真は添付しました）。明るい場所で領収書全体が入るように撮り直すか、下の欄に入力してください。', true); return; }
+  const u = {}; (o.unsure || []).forEach(k => { u[k] = true; });
+  const got = [];
+  const put = (el, val, key, label) => { if (val == null || val === '' || el.value) return; el.value = val; aiMark(el, u[key]); got.push(label); };
+  if (o.date && (!$('fDate').value || $('fDate').value === today())) { $('fDate').value = o.date; aiMark($('fDate'), u.date); got.push('利用日'); }
+  if (S.type === '営業交通費') {
+    const segs = [...$('segs').children];
+    const s0 = o.segments && o.segments[0];
+    const tgt = segs.find(d => !d.querySelector('.from').value && !d.querySelector('.to').value && !d.querySelector('.amt').value) || null;
+    if (tgt && s0) {
+      if (s0.from) { tgt.querySelector('.from').value = s0.from; aiMark(tgt.querySelector('.from'), true); }
+      if (s0.to) { tgt.querySelector('.to').value = s0.to; aiMark(tgt.querySelector('.to'), true); }
+      if (s0.mode) { tgt.querySelector('.mode').value = s0.mode; aiMark(tgt.querySelector('.mode'), !s0.from); }
+      if (s0.amount) { tgt.querySelector('.amt').value = s0.amount; aiMark(tgt.querySelector('.amt'), u.amount); }
+      got.push('区間');
+    } else if (tgt && o.amount) { tgt.querySelector('.amt').value = o.amount; aiMark(tgt.querySelector('.amt'), true); got.push('金額'); }
+    calcTrip();
+  } else {
+    put($('fPlace'), o.payee, 'payee', '支払先');
+    if (o.category && CATEGORIES.indexOf(o.category) >= 0) put($('fCat'), o.category, 'category', '区分');
+    put($('fAmt'), o.amount, 'amount', '金額');
+  }
+  let msg = got.length ? got.join('・') + 'を入れました。色の付いた欄を確かめてください（オレンジは特に注意）。' : '読み取れた項目がすでに入力済みだったため、変更していません。';
+  if (o.invoice_no) msg += '登録番号：' + o.invoice_no + '。';
+  msg += '写真は添付済みです。';
+  if ((o.warnings || []).length) msg += '\n⚠ ' + o.warnings.join('\n⚠ ');
+  showAi(msg, (o.warnings || []).length > 0);
+  $('aiRes').style.whiteSpace = 'pre-line';
+}
+
 /* ===== パソコンで開いたとき ===== */
 const IS_PC = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 if (IS_PC) {
   $('camBtn').classList.add('hidden');
   $('pickBtns').style.gridTemplateColumns = '1fr';
   $('fileBtn').textContent = '写真・PDFを選ぶ';
+  $('aiLbl').textContent = '領収書の写真から自動入力';
   $('dropZone').classList.remove('hidden');
   const dz = $('dropZone');
   ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('over'); }));
@@ -1110,6 +1175,8 @@ const Mock = {
     if (action === 'init') return { name: '福本 翔（デモ）', email: 'demo@example.com', list: list(month),
       lastCommute: { '心斎橋事務所': [{ from: '四条畷', to: '天満宮', mode: '電車', fare: 480, round: true }, { from: '南森町', to: '長堀橋', mode: '電車', fare: 380, round: true }] } };
     if (action === 'list') return { list: list(month) };
+    if (action === 'ocr') return { found: true, date: thisMonth() + '-04', amount: 2970, payee: '喫茶 みなもと', invoice_no: 'T4120001234567', category: '会議・打合せ費',
+      segments: [{ from: '新大阪', to: '東京', mode: '新幹線', amount: 14720 }], unsure: ['payee', 'category'], warnings: [] };
     if (action.indexOf('kt') === 0) {
       const kd = this.kt || (this.kt = { days: {}, sub: {}, def: { start: '10:00', end: '19:00', brk: '1:00' } });
       const m = p.month;
