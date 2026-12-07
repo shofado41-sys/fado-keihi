@@ -514,7 +514,9 @@ function openDetail(a) {
   } else if (a.status === 'OK') {
     h += '<p class="sub">確認済みです。内容を変えたい場合は管理者に連絡してください。</p>';
   }
+  if (a.type !== '通勤交通費') h += '<div class="stack"><button type="button" class="btn" id="copyBtn">この内容をコピーして新しく申請</button></div>';
   $('detail').innerHTML = h;
+  if ($('copyBtn')) $('copyBtn').onclick = () => openForm(a.type, null, a);
   if (editable) {
     $('editBtn').onclick = () => openForm(a.type, a);
     $('wdBtn').onclick = async () => {
@@ -529,9 +531,10 @@ function openDetail(a) {
 }
 
 /* ===== 入力フォーム ===== */
-function openForm(type, edit) {
+function openForm(type, edit, copy) {
   S.type = type; S.editing = edit || null; S.photos = [];
-  $('formTitle').textContent = (edit ? '修正：' : '') + TITLES[type];
+  const src = edit || copy || null;  // 修正なら元の申請、コピーならコピー元の内容を入れる
+  $('formTitle').textContent = (edit ? '修正：' : copy ? 'コピー：' : '') + TITLES[type];
   $('rulesBox').innerHTML = '<b>申請のルール</b><ul>' + RULES[type].map(r => '<li>' + esc(r) + '</li>').join('') + '</ul>';
   $('formErr').classList.add('hidden');
   const trip = type === '営業交通費', com = type === '通勤交通費';
@@ -551,8 +554,8 @@ function openForm(type, edit) {
 
   $('fDate').value = edit ? edit.date : today();
   $('fDate').max = today();
-  $('fPlace').value = edit ? edit.place : '';
-  $('fPurpose').value = edit ? edit.purpose : '';
+  $('fPlace').value = src ? src.place : '';
+  $('fPurpose').value = src ? src.purpose : '';
   $('segs').innerHTML = '';
   if (com) {
     S.days = edit ? edit.days.slice() : [];
@@ -565,11 +568,11 @@ function openForm(type, edit) {
     $('autoHint').classList.add('hidden');
     if (!edit) linkKintai();
   } else if (trip) {
-    const lines = edit && edit.lines.length ? edit.lines : [{}, {}];
+    const lines = src && src.lines.length ? src.lines : [{}, {}];
     lines.forEach(l => addSeg(l));
   } else {
-    $('fCat').value = edit ? (edit.lines[0] || {}).mode || '' : '';
-    $('fAmt').value = edit ? edit.total : '';
+    $('fCat').value = src ? (src.lines[0] || {}).mode || '' : '';
+    $('fAmt').value = src ? src.total : '';
   }
   const kept = edit ? edit.photoCount : 0;
   $('keptBox').classList.toggle('hidden', !kept);
@@ -581,6 +584,7 @@ function openForm(type, edit) {
   renderPhotos();
   calcTrip();
   show('form');
+  if (copy) toast('コピーしました。利用日と写真を入れてください');
 }
 
 function addSeg(l) {
