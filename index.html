@@ -136,6 +136,16 @@
   .autohint { font-size: 13px; background: var(--ok-bg); color: var(--ok); border-radius: 10px; padding: 8px 10px; margin-top: 8px; }
   .grid3 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,1fr); gap: 8px; }
   .grid3 input, .grid3 select { min-width: 0; padding-left: 8px; padding-right: 8px; }
+  .lvcard .lvtop { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .lvcard .lvtop .btn { width: auto; padding: 9px 14px; }
+  .lvbig { font-size: 30px; font-weight: 700; margin: 6px 0 2px; }
+  .lvbig small { display: block; font-size: 13px; font-weight: 500; color: var(--muted); }
+  .lvline { font-size: 13px; color: var(--body); margin-top: 2px; }
+  .lvline.warn { color: var(--warn); font-weight: 700; }
+  .lvreq { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .lvreq .lvst { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--wait-bg); color: var(--wait); }
+  .lvst.承認 { background: var(--ok-bg) !important; color: var(--ok) !important; } .lvst.却下 { background: var(--warn-bg) !important; color: var(--warn) !important; } .lvst.申請中 { background: #FFF4CC !important; color: #6B5100 !important; }
+  .lvreq button { border: 0; background: none; color: var(--danger); font: inherit; font-size: 13px; cursor: pointer; padding: 4px; }
   .aibtn { display: flex; align-items: center; justify-content: center; gap: 8px; background: #EFE9FC; border-color: #C9B8F2; color: #4B2BA8; margin: 4px 0 6px; }
   .aires { font-size: 14px; border-radius: 10px; padding: 10px 12px; margin: 6px 0 4px; background: #EFE9FC; color: #4B2BA8; }
   .aires.warn { background: var(--warn-bg); color: var(--warn); }
@@ -284,6 +294,12 @@
 
   <!-- 勤怠：月の一覧 -->
   <section id="v-kintai" class="hidden">
+    <div class="card lvcard" id="lvCard" style="margin-top:12px">
+      <div class="lvtop"><b>有給</b><button type="button" class="btn primary" id="lvNew">有給を申請</button></div>
+      <div class="lvbig" id="lvRemain">−</div>
+      <div id="lvLines"></div>
+      <div id="lvList"></div>
+    </div>
     <div class="month">
       <button type="button" id="ktPrev" aria-label="前の月">‹</button>
       <b id="ktMonthLabel"></b>
@@ -353,6 +369,26 @@
     <div class="stack">
       <button type="button" class="btn primary" id="kbSave">選んだ日を保存する</button>
       <button type="button" class="btn" id="kbCancel">やめる</button>
+    </div>
+  </section>
+
+  <!-- 有給の申請 -->
+  <section id="v-lvreq" class="hidden">
+    <h2>有給を申請</h2>
+    <div class="rules" id="lvRule">休みたい日を選んで申請します。管理者が承認すると、勤怠に「有給」として自動で入ります。半日の有給はありません。</div>
+    <div id="lrErr" class="err hidden"></div>
+    <div class="calhead" style="margin-top:8px">
+      <button type="button" id="lrPrev" aria-label="前の月">‹</button>
+      <b id="lrLabel"></b>
+      <button type="button" id="lrNext" aria-label="次の月">›</button>
+    </div>
+    <div class="cal" id="lrCal"></div>
+    <div class="sumline"><span id="lrCount">0日を選択中</span><span id="lrAfter"></span></div>
+    <label class="f" for="lrReason">理由（任意）</label>
+    <input type="text" id="lrReason" placeholder="例：私用のため">
+    <div class="stack">
+      <button type="button" class="btn primary" id="lrSave">申請する</button>
+      <button type="button" class="btn" id="lrCancel">やめる</button>
     </div>
   </section>
 
@@ -443,7 +479,7 @@ function loading(on, msg) { $('loadingMsg').textContent = msg || '読み込み�
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._t); t._t = setTimeout(() => { t.style.display = 'none'; }, 2400); }
 
 /* ===== 画面の切り替え ===== */
-const VIEWS = ['login', 'home', 'form', 'detail', 'kintai', 'kday', 'kbulk', 'kdef'];
+const VIEWS = ['login', 'home', 'form', 'detail', 'kintai', 'kday', 'kbulk', 'kdef', 'lvreq'];
 const TOP = ['login', 'home', 'kintai'];
 function show(view) {
   VIEWS.forEach(v => $('v-' + v).classList.toggle('hidden', v !== view));
@@ -454,7 +490,7 @@ function show(view) {
   [...$('tabs').children].forEach(b => b.classList.toggle('on', b.dataset.tab === view));
   $('newbar').classList.toggle('hidden', view !== 'home');
   $('ktbar').classList.toggle('hidden', view !== 'kintai' || ktLocked());
-  $('backBtn').textContent = view.charAt(0) === 'k' ? '‹ 勤怠へ' : '‹ 一覧へ';
+  $('backBtn').textContent = (view.charAt(0) === 'k' || view === 'lvreq') ? '‹ 勤怠へ' : '‹ 一覧へ';
   $('backBtn').classList.toggle('hidden', TOP.indexOf(view) >= 0);
   $('title').classList.toggle('hidden', TOP.indexOf(view) < 0);
   window.scrollTo(0, 0);
@@ -813,7 +849,7 @@ $('fPlace').onchange = () => {
   }
 };
 $('addSeg').onclick = () => addSeg();
-$('backBtn').onclick = () => { if (S.view.charAt(0) === 'k') { renderKintai(); show('kintai'); } else { renderHome(); show('home'); } };
+$('backBtn').onclick = () => { if (S.view.charAt(0) === 'k' || S.view === 'lvreq') { renderKintai(); show('kintai'); } else { renderHome(); show('home'); } };
 $('cancelBtn').onclick = () => { if (confirm('入力した内容を破棄して戻りますか？')) { renderHome(); show('home'); } };
 
 /* ===== 勤怠 ===== */
@@ -874,6 +910,7 @@ function renderKintai() {
       '<span class="d ' + dcls + '">' + Number(ds.slice(8)) + '日（' + WD.charAt(w) + '）</span><span class="v' + (e ? '' : ' none') + '">' + v + '</span></button>';
   }).join('');
   [...$('ktList').querySelectorAll('.krow')].forEach(b => b.onclick = () => openKday(b.dataset.d));
+  renderLeave();
   $('ktbar').classList.toggle('hidden', S.view !== 'kintai' || ktLocked());
 }
 
@@ -999,6 +1036,85 @@ $('ktNext').onclick = () => loadKt(shiftMonth(S.kt.month, 1));
   else if (S.kt) { renderKintai(); show('kintai'); }
   else loadKt(thisMonth());
 });
+
+/* ===== 有給 ===== */
+function fmtMD(ds) { return Number(ds.slice(5, 7)) + '/' + Number(ds.slice(8)) + '（' + WD.charAt(wdOf(ds)) + '）'; }
+function renderLeave() {
+  const lv = S.kt && S.kt.leave;
+  if (!lv) { $('lvCard').classList.add('hidden'); return; }
+  $('lvCard').classList.remove('hidden');
+  const b = lv.balance || {}, lines = [];
+  if (b.ready) {
+    $('lvRemain').innerHTML = '残り ' + esc(b.remain) + '日' + (b.planned ? '<small>予定・申請中 ' + esc(b.planned) + '日 → 使えるのは ' + esc(b.usable) + '日</small>' : '');
+    if (b.next) lines.push(['', '次の付与：' + b.next.date.replace(/-/g, '/') + ' に ' + b.next.days + '日']);
+    if (b.duty && b.duty.need > 0) { const q = b.duty.deadline.split('-').map(Number), e = new Date(q[0], q[1] - 1, q[2] - 1); lines.push(['warn', '年5日の取得義務：あと' + b.duty.need + '日（' + e.getFullYear() + '/' + (e.getMonth() + 1) + '/' + e.getDate() + 'までに）']); }
+    (b.expiring || []).forEach(x => lines.push(['warn', x.days + '日分が ' + x.date.replace(/-/g, '/') + ' に時効で消えます']));
+  } else {
+    $('lvRemain').innerHTML = '残り −<small>残り日数は管理者が準備中です</small>';
+    if (b.next) lines.push(['', '次の付与：' + b.next.date.replace(/-/g, '/') + ' に ' + b.next.days + '日']);
+  }
+  $('lvLines').innerHTML = lines.map(l => '<div class="lvline ' + l[0] + '">' + esc(l[1]) + '</div>').join('');
+  const t = today();
+  const show = (lv.requests || []).filter(r => r.date >= t || r.status === '申請中').sort((a, b) => (a.date < b.date ? -1 : 1)).slice(0, 10);
+  $('lvList').innerHTML = show.map(r => '<div class="lvreq"><span>' + esc(fmtMD(r.date)) + (r.memo ? ' <span class="sub">' + esc(r.memo) + '</span>' : '') + '</span><span><span class="lvst ' + esc(r.status) + '">' + esc(r.status) + '</span>' +
+    (r.status === '申請中' ? ' <button type="button" data-id="' + esc(r.id) + '" data-d="' + esc(r.date) + '">取消</button>' : '') + '</span></div>').join('');
+  [...$('lvList').querySelectorAll('button')].forEach(x => x.onclick = async () => {
+    if (!confirm(fmtMD(x.dataset.d) + 'の有給申請を取り消しますか？')) return;
+    loading(true, '取り消し中…');
+    try { S.kt.leave = await call('lvCancel', { id: x.dataset.id, date: x.dataset.d }); renderLeave(); toast('取り消しました'); }
+    catch (e) { alert(errMsg(e)); }
+    finally { loading(false); }
+  });
+}
+function openLvReq() {
+  S.lr = { days: [], month: thisMonth() };
+  $('lrErr').classList.add('hidden'); $('lrReason').value = '';
+  renderLrCal(); show('lvreq');
+}
+function renderLrCal() {
+  const month = S.lr.month, p = month.split('-').map(Number), t = today();
+  const min = shiftMonth(thisMonth(), -1) + '-' + t.slice(8), max = shiftMonth(thisMonth(), 12) + '-' + t.slice(8);
+  $('lrLabel').textContent = p[0] + '年' + p[1] + '月';
+  $('lrPrev').disabled = month <= shiftMonth(thisMonth(), -1);
+  $('lrNext').disabled = month >= shiftMonth(thisMonth(), 12);
+  const taken = {}; ((S.kt.leave || {}).requests || []).forEach(r => { if (r.status === '申請中' || r.status === '承認') taken[r.date] = r.status; });
+  const first = new Date(p[0], p[1] - 1, 1).getDay();
+  let h = WD.split('').map(w => '<div class="dow">' + w + '</div>').join('');
+  for (let i = 0; i < first; i++) h += '<div></div>';
+  daysOf(month).forEach((ds, i) => {
+    const w = (first + i) % 7;
+    const cls = [S.lr.days.indexOf(ds) >= 0 ? 'on' : '', w === 0 ? 'sun' : w === 6 ? 'sat' : ''].join(' ');
+    const off = ds < min || ds > max || taken[ds];
+    h += '<button type="button" class="' + cls + '" data-d="' + ds + '"' + (off ? ' disabled' : '') + (taken[ds] ? ' title="' + taken[ds] + '" style="box-shadow: inset 0 -3px 0 #9CC5A1"' : '') + '>' + (i + 1) + '</button>';
+  });
+  $('lrCal').innerHTML = h;
+  [...$('lrCal').querySelectorAll('button')].forEach(b => b.onclick = () => {
+    const i = S.lr.days.indexOf(b.dataset.d);
+    if (i >= 0) S.lr.days.splice(i, 1); else S.lr.days.push(b.dataset.d);
+    renderLrCal();
+  });
+  const n = S.lr.days.length, bal = (S.kt.leave || {}).balance || {};
+  $('lrCount').textContent = n + '日を選択中（緑の線＝申請済み）';
+  $('lrAfter').textContent = bal.ready ? '申請後の残り ' + (bal.usable - n) + '日' : '';
+}
+$('lvNew').onclick = openLvReq;
+$('lrPrev').onclick = () => { S.lr.month = shiftMonth(S.lr.month, -1); renderLrCal(); };
+$('lrNext').onclick = () => { S.lr.month = shiftMonth(S.lr.month, 1); renderLrCal(); };
+$('lrCancel').onclick = () => { renderKintai(); show('kintai'); };
+$('lrSave').onclick = async () => {
+  const days = S.lr.days.slice().sort();
+  if (!days.length) { $('lrErr').textContent = '休みたい日を選んでください'; $('lrErr').classList.remove('hidden'); return; }
+  const bal = (S.kt.leave || {}).balance || {};
+  const wk = days.filter(d => wdOf(d) === 0 || wdOf(d) === 6).length;
+  let msg = days.map(fmtMD).join('、') + '（' + days.length + '日）の有給を申請しますか？';
+  if (wk) msg += '\n\n※ 土日が' + wk + '日含まれています。';
+  if (bal.ready && bal.usable - days.length < 0) msg += '\n\n※ 残り日数が足りません（使えるのは' + bal.usable + '日）。管理者の判断になります。';
+  if (!confirm(msg)) return;
+  loading(true, '申請中…');
+  try { S.kt.leave = await call('lvRequest', { dates: days, reason: $('lrReason').value.trim() }); renderKintai(); show('kintai'); toast('申請しました。承認されると勤怠に入ります'); }
+  catch (e) { $('lrErr').textContent = errMsg(e); $('lrErr').classList.remove('hidden'); window.scrollTo(0, 0); }
+  finally { loading(false); }
+};
 
 /* 通勤交通費：勤怠の出勤日を自動で入れる */
 async function linkKintai() {
@@ -1198,7 +1314,16 @@ const Mock = {
         (p.removes || []).forEach(d => { delete kd.days[d]; });
       }
       if (action === 'ktSubmit') kd.sub[m] = { status: '提出済み', at: 'now', reason: '' };
-      return out();
+      const o = out();
+      o.leave = { balance: { ready: true, remain: 11, planned: (kd.lv || []).length, usable: 11 - (kd.lv || []).length, next: { date: '2027-10-01', days: 14 }, duty: { need: 1, taken: 4, deadline: '2027-10-01' }, expiring: [] },
+        requests: (kd.lv || []).map((d, i) => ({ id: 'L' + i, date: d, status: '申請中', reason: '', memo: '' })) };
+      return o;
+    }
+    if (action === 'lvRequest' || action === 'lvCancel') {
+      const kd = this.kt; kd.lv = kd.lv || [];
+      if (action === 'lvRequest') kd.lv = kd.lv.concat(p.dates); else kd.lv = kd.lv.filter(d => d !== p.date);
+      return { balance: { ready: true, remain: 11, planned: kd.lv.length, usable: 11 - kd.lv.length, next: { date: '2027-10-01', days: 14 }, duty: { need: 1, taken: 4, deadline: '2027-10-01' }, expiring: [] },
+        requests: kd.lv.map((d, i) => ({ id: 'L' + i, date: d, status: '申請中', reason: '', memo: '' })) };
     }
     if (action === 'withdraw') { const a = this.data.find(x => x.id === p.id); a.status = '取下げ'; return { list: list(a.date.slice(0, 7)) }; }
     if (action === 'submit') {
