@@ -136,6 +136,7 @@
   .autohint { font-size: 13px; background: var(--ok-bg); color: var(--ok); border-radius: 10px; padding: 8px 10px; margin-top: 8px; }
   .grid3 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,1fr); gap: 8px; }
   .grid3 input, .grid3 select { min-width: 0; padding-left: 8px; padding-right: 8px; }
+  a.btn { text-decoration: none; }
   .lvcard .lvtop { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .lvcard .lvtop .btn { width: auto; padding: 9px 14px; }
   .lvbig { font-size: 30px; font-weight: 700; margin: 6px 0 2px; }
@@ -164,7 +165,9 @@
   <div class="tabs hidden" id="tabs">
     <button type="button" data-tab="home" class="on">経費</button>
     <button type="button" data-tab="kintai">勤怠</button>
+    <button type="button" data-tab="pay">明細</button>
   </div>
+  <div class="rules hidden" id="nameNote" style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;gap:8px"><span id="nameNoteText"></span><button type="button" class="btn" id="nameOk" style="width:auto;padding:6px 14px">OK</button></div>
   <!-- ログイン -->
   <section id="v-login" class="hidden">
     <h2>ログイン</h2>
@@ -373,6 +376,24 @@
     </div>
   </section>
 
+  <!-- 給与明細・源泉徴収票 -->
+  <section id="v-pay" class="hidden">
+    <div class="card hidden" id="payConsent" style="margin-top:12px">
+      <b>給与明細・源泉徴収票の受け取り</b>
+      <p style="font-size:14px;color:var(--body);margin:8px 0 12px">給与明細と源泉徴収票を、紙に代えてこのアプリで受け取ります。同意すると、ここで自分の分だけを見たり保存したりできます。紙での受け取りを希望する場合や、同意を取り消したい場合は、管理者に連絡してください。</p>
+      <button type="button" class="btn primary" id="payAgree">同意して表示する</button>
+    </div>
+    <div id="payBody" class="hidden">
+      <div class="card hidden" id="payOpen" style="margin-top:12px">
+        <b id="payOpenTitle"></b>
+        <div class="grid2" style="margin-top:10px"><a class="btn primary" id="payOpenLink" target="_blank" rel="noopener">開く</a><a class="btn" id="paySaveLink">保存する</a></div>
+      </div>
+      <h2>給与明細</h2><div id="payList1"></div>
+      <h2>源泉徴収票</h2><div id="payList2"></div>
+      <p class="hint">新しい明細は、管理者が登録するとここに出ます。</p>
+    </div>
+  </section>
+
   <!-- 有給の申請 -->
   <section id="v-lvreq" class="hidden">
     <h2>有給を申請</h2>
@@ -480,14 +501,15 @@ function loading(on, msg) { $('loadingMsg').textContent = msg || '読み込み�
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._t); t._t = setTimeout(() => { t.style.display = 'none'; }, 2400); }
 
 /* ===== 画面の切り替え ===== */
-const VIEWS = ['login', 'home', 'form', 'detail', 'kintai', 'kday', 'kbulk', 'kdef', 'lvreq'];
-const TOP = ['login', 'home', 'kintai'];
+const VIEWS = ['login', 'home', 'form', 'detail', 'kintai', 'kday', 'kbulk', 'kdef', 'lvreq', 'pay'];
+const TOP = ['login', 'home', 'kintai', 'pay'];
 function show(view) {
   VIEWS.forEach(v => $('v-' + v).classList.toggle('hidden', v !== view));
   S.view = view;
-  if (view === 'home' || view === 'kintai') S.tab = view;
+  if (view === 'home' || view === 'kintai' || view === 'pay') S.tab = view;
   $('who').classList.toggle('hidden', view === 'login');
-  $('tabs').classList.toggle('hidden', view !== 'home' && view !== 'kintai');
+  $('tabs').classList.toggle('hidden', view !== 'home' && view !== 'kintai' && view !== 'pay');
+  $('nameNote').classList.toggle('hidden', !(S.nameNote && (view === 'home' || view === 'kintai' || view === 'pay')));
   [...$('tabs').children].forEach(b => b.classList.toggle('on', b.dataset.tab === view));
   $('newbar').classList.toggle('hidden', view !== 'home');
   $('ktbar').classList.toggle('hidden', view !== 'kintai' || ktLocked());
@@ -1076,6 +1098,7 @@ $('ktPrev').onclick = () => loadKt(shiftMonth(S.kt.month, -1));
 $('ktNext').onclick = () => loadKt(shiftMonth(S.kt.month, 1));
 [...$('tabs').children].forEach(b => b.onclick = () => {
   if (b.dataset.tab === 'home') { renderHome(); show('home'); }
+  else if (b.dataset.tab === 'pay') loadPay();
   else loadKt(S.kt ? S.kt.month : thisMonth());
 });
 
@@ -1155,6 +1178,55 @@ $('lrSave').onclick = async () => {
   loading(true, '申請中…');
   try { S.kt.leave = await call('lvRequest', { dates: days, reason: $('lrReason').value.trim() }); renderKintai(); show('kintai'); toast('申請しました。承認されると勤怠に入ります'); }
   catch (e) { $('lrErr').textContent = errMsg(e); $('lrErr').classList.remove('hidden'); window.scrollTo(0, 0); }
+  finally { loading(false); }
+};
+
+/* ===== 給与明細・源泉徴収票 ===== */
+function payLabel(it) {
+  if (/^\d{4}-\d{2}$/.test(it.period)) return it.period.slice(0, 4) + '年' + Number(it.period.slice(5)) + '月分';
+  if (/^\d{4}$/.test(it.period)) return it.period + '年分';
+  return it.period;
+}
+function renderPay() {
+  const p = S.pay || {};
+  $('payConsent').classList.toggle('hidden', !!p.consented);
+  $('payBody').classList.toggle('hidden', !p.consented);
+  if (!p.consented) return;
+  const row = it => '<button type="button" class="item" data-id="' + esc(it.id) + '"><div class="top"><span class="ttl">' + esc(payLabel(it)) + '</span><span class="sub">PDF</span></div><div class="meta">登録日 ' + esc(it.updated) + '</div></button>';
+  const a = (p.items || []).filter(x => x.kind === '給与明細'), b = (p.items || []).filter(x => x.kind === '源泉徴収票');
+  $('payList1').innerHTML = a.length ? a.map(row).join('') : '<div class="empty">まだありません</div>';
+  $('payList2').innerHTML = b.length ? b.map(row).join('') : '<div class="empty">まだありません</div>';
+  [...document.querySelectorAll('#payList1 .item, #payList2 .item')].forEach(el => el.onclick = () => openPay((p.items || []).filter(x => x.id === el.dataset.id)[0]));
+}
+async function loadPay() {
+  if (S.pay) { renderPay(); show('pay'); }
+  else loading(true);
+  try { S.pay = await call('psList', {}); renderPay(); show('pay'); }
+  catch (e) { alert(errMsg(e)); }
+  finally { loading(false); }
+}
+async function openPay(it) {
+  if (!it) return;
+  loading(true, '読み込み中…');
+  try {
+    const r = await call('psGet', { id: it.id });
+    const bin = atob(r.b64), u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    if (S.payUrl) URL.revokeObjectURL(S.payUrl);
+    S.payUrl = URL.createObjectURL(new Blob([u8], { type: 'application/pdf' }));
+    $('payOpenTitle').textContent = it.kind + '（' + payLabel(it) + '）';
+    $('payOpenLink').href = S.payUrl;
+    $('paySaveLink').href = S.payUrl; $('paySaveLink').download = r.name;
+    $('payOpen').classList.remove('hidden');
+    window.scrollTo(0, 0);
+  } catch (e) { alert(errMsg(e)); }
+  finally { loading(false); }
+}
+$('payAgree').onclick = async () => {
+  if (!confirm('給与明細と源泉徴収票を、このアプリ（電子）で受け取ることに同意しますか？')) return;
+  loading(true);
+  try { S.pay = await call('psConsent', {}); renderPay(); toast('同意しました'); }
+  catch (e) { alert(errMsg(e)); }
   finally { loading(false); }
 };
 
@@ -1300,7 +1372,12 @@ async function start() {
     S.list = r.list;
     S.lastCommute = r.lastCommute || {};
     $('who').textContent = r.name;
-    S.lc = {}; S.kc = {}; S.kt = null;
+    S.lc = {}; S.kc = {}; S.kt = null; S.pay = null;
+    // 登録されている名前を、初回（と名前が変わったとき）だけ本人に確かめてもらう
+    let seen = ''; try { seen = localStorage.getItem('fado_name_' + r.email) || ''; } catch (e) {}
+    S.nameNote = seen !== r.name;
+    $('nameNoteText').textContent = '「' + r.name + '」さんとしてログインしています。名前が違う場合は、管理者に連絡してください。';
+    $('nameOk').onclick = () => { try { localStorage.setItem('fado_name_' + r.email, r.name); } catch (e) {} S.nameNote = false; $('nameNote').classList.add('hidden'); };
     // 勤怠と前の月を先に読んでおく（タブを押したときにすぐ出すため）
     setTimeout(() => {
       call('ktGet', { month: thisMonth() }).then(k => { S.kc[k.month] = k; }).catch(() => {});
@@ -1367,6 +1444,11 @@ const Mock = {
         requests: (kd.lv || []).map((d, i) => ({ id: 'L' + i, date: d, status: '申請中', reason: '', memo: '' })) };
       return o;
     }
+    if (action === 'psList' || action === 'psConsent') {
+      if (action === 'psConsent') this.ps = true;
+      return { consented: !!this.ps, items: this.ps ? [{ id: 'p1', kind: '給与明細', period: thisMonth(), updated: today() }, { id: 'p2', kind: '給与明細', period: shiftMonth(thisMonth(), -1), updated: today() }, { id: 'p3', kind: '源泉徴収票', period: '2025', updated: today() }] : [] };
+    }
+    if (action === 'psGet') return { name: 'sample.pdf', b64: btoa('%PDF-1.4\n%sample\n') };
     if (action === 'lvRequest' || action === 'lvCancel') {
       const kd = this.kt; kd.lv = kd.lv || [];
       if (action === 'lvRequest') kd.lv = kd.lv.concat(p.dates); else kd.lv = kd.lv.filter(d => d !== p.date);
