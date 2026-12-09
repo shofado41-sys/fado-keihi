@@ -217,8 +217,8 @@
     </div>
 
     <label class="f" for="fPlace" id="fPlaceLabel"></label>
-    <input type="text" id="fPlace" list="officeList">
-    <datalist id="officeList"></datalist>
+    <select id="fOffice" class="hidden" style="margin-bottom:8px"></select>
+    <input type="text" id="fPlace">
 
     <div id="daysBox">
       <label class="f">出勤した日<span class="req">必須</span></label>
@@ -632,7 +632,8 @@ function openForm(type, edit, copy) {
   $('segHint').textContent = com ? '乗り換えがある場合は、路線ごとに分けて入れてください。運賃は片道の金額です。' : '行き・帰り・現地での移動を1区間ずつ入れてください。';
   $('fPlaceLabel').innerHTML = (trip ? '行き先・訪問先' : com ? '出勤先' : '支払先（お店など）') + '<span class="req">必須</span>';
   $('fPlace').placeholder = trip ? '東京（○○株式会社）' : com ? '心斎橋事務所' : '○○カフェ';
-  $('officeList').innerHTML = com ? OFFICES.map(o => '<option value="' + esc(o) + '">').join('') : '';
+  $('fOffice').innerHTML = OFFICES.map(o => '<option>' + esc(o) + '</option>').join('') + '<option value="">その他（自由に入力）</option>';
+  $('fOffice').classList.toggle('hidden', !com);
   $('fPurpose').placeholder = trip ? '○○社との打合せ' : '○○社と打合せ時の飲食';
   $('photoLabel').innerHTML = (com ? 'IC利用履歴の写真' : trip ? '領収書・IC利用履歴の写真' : '領収書の写真') + '<span class="req">必須</span>';
   $('fCat').innerHTML = '<option value="">選んでください</option>' + CATEGORIES.map(c => '<option>' + esc(c) + '</option>').join('');
@@ -640,6 +641,7 @@ function openForm(type, edit, copy) {
   $('fDate').value = edit ? edit.date : today();
   $('fDate').max = today();
   $('fPlace').value = src ? src.place : '';
+  $('fPlace').classList.remove('hidden');
   $('fPurpose').value = src ? src.purpose : '';
   $('segs').innerHTML = '';
   if (com) {
@@ -647,6 +649,9 @@ function openForm(type, edit, copy) {
     S.calMonth = edit && edit.days.length ? edit.days[0].slice(0, 7) : thisMonth();
     const place = edit ? edit.place : OFFICES[0];
     $('fPlace').value = place;
+    $('fOffice').value = OFFICES.indexOf(place) >= 0 ? place : '';
+    $('fPlace').classList.toggle('hidden', OFFICES.indexOf(place) >= 0);
+    $('fPlace').placeholder = '例：客先常駐（○○株式会社 梅田）';
     const lines = edit && edit.lines.length ? edit.lines : (S.lastCommute[place] || [{ round: true }]);
     lines.forEach(l => addSeg(l));
     renderCal();
@@ -900,6 +905,12 @@ $('newCom').onclick = () => openForm('通勤交通費');
 $('calPrev').onclick = () => moveCal(-1);
 $('calNext').onclick = () => { if (S.calMonth < thisMonth()) moveCal(1); };
 $('calClear').onclick = () => { S.days = []; renderCal(); };
+$('fOffice').onchange = () => {
+  const v = $('fOffice').value;
+  $('fPlace').classList.toggle('hidden', !!v);
+  if (v) { $('fPlace').value = v; $('fPlace').onchange(); }
+  else { $('fPlace').value = ''; $('fPlace').focus(); }
+};
 $('fPlace').onchange = () => {
   if (S.type !== '通勤交通費') return;
   const saved = S.lastCommute[$('fPlace').value.trim()];
