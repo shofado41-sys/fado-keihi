@@ -236,6 +236,7 @@
       <div id="segs"></div>
       <button type="button" class="btn ghost" id="addSeg">＋ 区間を追加</button>
       <div class="sumline"><span>合計</span><span id="tripTotal">¥0</span></div>
+      <div class="hint hidden" id="tripHint" style="color:var(--warn);margin-top:-2px"></div>
     </div>
 
     <div id="expBox">
@@ -438,7 +439,7 @@ const MAX_PHOTOS = 6;
 /* ===== 状態 ===== */
 const API_URL = 'https://script.google.com/macros/s/AKfycby8mhpXmGlsGyvyLQx1CnRTTCO3fVA8Q2Ukw2KeYogIe5iY7gRg0tLVCff7N2LqEG_Y/exec';
 const TOKEN_KEY = 'fado_keihi_token';
-const S = { token: loadToken(), me: null, month: thisMonth(), list: [], editing: null, type: '', photos: [], current: null, lastCommute: {}, days: [], calMonth: thisMonth() };
+const S = { lc: {}, kc: {}, token: loadToken(), me: null, month: thisMonth(), list: [], editing: null, type: '', photos: [], current: null, lastCommute: {}, days: [], calMonth: thisMonth() };
 
 /* ===== ログイン状態の保存（この端末だけ） ===== */
 let memToken = '';
@@ -498,6 +499,7 @@ function show(view) {
 
 /* ===== ホーム ===== */
 function renderHome() {
+  S.lc[S.month] = S.list;
   const [y, m] = S.month.split('-');
   $('monthLabel').textContent = y + '年' + Number(m) + '月';
   $('nextM').disabled = S.month >= thisMonth();
@@ -524,10 +526,20 @@ function renderHome() {
 
 async function loadMonth(m) {
   S.month = m;
-  loading(true);
-  try { const r = await call('list', { month: m }); S.list = r.list; renderHome(); }
-  catch (e) { alert(errMsg(e)); }
-  finally { loading(false); }
+  if (S.lc[m]) {  // 前に見た月はすぐ出して、裏で最新にする
+    S.list = S.lc[m]; renderHome();
+    call('list', { month: m }).then(r => { S.lc[m] = r.list; if (S.month === m && S.view === 'home') { S.list = r.list; renderHome(); } }).catch(() => {});
+  } else {
+    loading(true);
+    try { const r = await call('list', { month: m }); S.list = r.list; renderHome(); }
+    catch (e) { alert(errMsg(e)); }
+    finally { loading(false); }
+  }
+  prefetchMonth(shiftMonth(m, -1));
+}
+function prefetchMonth(m) {
+  if (S.lc[m]) return;
+  call('list', { month: m }).then(r => { S.lc[m] = r.list; }).catch(() => {});
 }
 
 /* ===== 詳細 ===== */
@@ -585,6 +597,7 @@ function openForm(type, edit, copy) {
   $('formErr').classList.add('hidden');
   const trip = type === '営業交通費', com = type === '通勤交通費';
   $('tripBox').classList.toggle('hidden', !(trip || com));
+  $('tripHint').classList.add('hidden');
   $('expBox').classList.toggle('hidden', trip || com);
   $('dateBox').classList.toggle('hidden', com);
   $('aiBox').classList.toggle('hidden', com);
@@ -617,7 +630,7 @@ function openForm(type, edit, copy) {
     $('autoHint').classList.add('hidden');
     if (!edit) linkKintai();
   } else if (trip) {
-    const lines = src && src.lines.length ? src.lines : [{}, {}];
+    const lines = src && src.lines.length ? mergeRound(src.lines) : [{}];
     lines.forEach(l => addSeg(l));
   } else {
     $('fCat').value = src ? (src.lines[0] || {}).mode || '' : '';
@@ -650,13 +663,15 @@ function addSeg(l) {
     '<div class="grid2" style="margin-top:8px"><div><div class="mini">交通手段</div><select class="mode"><option value="">選ぶ</option>' +
     MODES.map(m => '<option' + (m === l.mode ? ' selected' : '') + '>' + m + '</option>').join('') + '</select></div>' +
     '<div><div class="mini">' + (com ? '片道の運賃（円）' : '金額（円）') + '</div><input type="number" class="amt" inputmode="numeric" min="1" placeholder="' + ph[2] + '" value="' + ((com ? l.fare : l.amount) || '') + '"></div></div>' +
-    (com ? '<label class="rt"><input type="checkbox" class="round"' + (l.round ? ' checked' : '') + '>往復（行きと帰りの両方）</label>' : '');
+    (com ? '<label class="rt"><input type="checkbox" class="round"' + (l.round ? ' checked' : '') + '>往復（行きと帰りの両方）</label>'
+      : '<label class="rt"><input type="checkbox" class="round2"' + (l.round ? ' checked' : '') + '>往復（帰りも同じ区間・同じ金額）</label>');
   d.querySelector('.del').onclick = () => {
     if ($('segs').children.length <= 1) { toast('1つ以上必要です'); return; }
     d.remove(); renumber(); calcTrip();
   };
   d.querySelector('.amt').oninput = calcTrip;
   if (com) d.querySelector('.round').onchange = calcTrip;
+  else { d.querySelector('.round2').onchange = calcTrip; d.querySelector('.from').oninput = calcTrip; d.querySelector('.to').oninput = calcTrip; }
   $('segs').appendChild(d);
 }
 function renumber() { [...$('segs').children].forEach((d, i) => { d.querySelector('.no').textContent = i + 1; }); }
@@ -666,8 +681,28 @@ function calcTrip() {
     $('tripTotal').textContent = yen(perDay) + ' × ' + S.days.length + '日 ＝ ' + yen(perDay * S.days.length);
     return;
   }
-  const t = [...$('segs').querySelectorAll('.amt')].reduce((s, i) => s + (Number(i.value) || 0), 0);
+  const segs = [...$('segs').children];
+  const t = segs.reduce((s, d) => s + (Number(d.querySelector('.amt').value) || 0) * (d.querySelector('.round2').checked ? 2 : 1), 0);
   $('tripTotal').textContent = yen(t);
+  // 往復のチェック：帰り（逆向き）の区間がない行き先を知らせる
+  const legs = [];
+  segs.forEach(d => {
+    const f = d.querySelector('.from').value.trim(), to = d.querySelector('.to').value.trim();
+    if (!f || !to) return;
+    legs.push([f, to]); if (d.querySelector('.round2').checked) legs.push([to, f]);
+  });
+  const lone = legs.filter(([f, to]) => !legs.some(([a, b]) => a === to && b === f));
+  $('tripHint').textContent = lone.length ? '帰りの区間がありません：' + lone.map(x => x[0] + '→' + x[1]).join('、') + '。片道だけならこのままでOK、往復なら「往復」にチェックしてください。' : '';
+  $('tripHint').classList.toggle('hidden', !lone.length);
+}
+function mergeRound(lines) {  // 「行き」と「同じ金額の帰り」が続いていたら、往復1行にまとめて表示する
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const a = lines[i], b = lines[i + 1];
+    if (b && a.from && a.from === b.to && a.to === b.from && a.mode === b.mode && Number(a.amount) === Number(b.amount)) { out.push(Object.assign({}, a, { round: true })); i++; }
+    else out.push(a);
+  }
+  return out;
 }
 
 /* ===== 出勤日のカレンダー ===== */
@@ -771,10 +806,12 @@ function collect() {
       mode: s.querySelector('.mode').value, fare: Number(s.querySelector('.amt').value) || 0, round: s.querySelector('.round').checked,
     }));
   } else if (trip) {
-    d.lines = [...$('segs').children].map(s => ({
-      from: s.querySelector('.from').value.trim(), to: s.querySelector('.to').value.trim(),
-      mode: s.querySelector('.mode').value, amount: Number(s.querySelector('.amt').value) || 0,
-    }));
+    d.lines = [];
+    [...$('segs').children].forEach(s => {
+      const l = { from: s.querySelector('.from').value.trim(), to: s.querySelector('.to').value.trim(), mode: s.querySelector('.mode').value, amount: Number(s.querySelector('.amt').value) || 0 };
+      d.lines.push(l);
+      if (s.querySelector('.round2').checked) d.lines.push({ from: l.to, to: l.from, mode: l.mode, amount: l.amount });  // 往復は帰りの行も作る
+    });
   } else {
     d.lines = [{ mode: $('fCat').value, amount: Number($('fAmt').value) || 0 }];
   }
@@ -868,6 +905,11 @@ function fillBrk(id, v) { $(id).innerHTML = BRKS.map(b => '<option' + (b === v ?
 function ktByDate() { const m = {}; (S.kt.days || []).forEach(d => { m[d.date] = d; }); return m; }
 
 async function loadKt(month) {
+  if (S.kc[month]) {  // 前に見た月はすぐ出して、裏で最新にする
+    S.kt = S.kc[month]; renderKintai(); show('kintai');
+    call('ktGet', { month: month }).then(r => { S.kc[month] = r; if (S.kt && S.kt.month === month && S.view === 'kintai') { S.kt = r; renderKintai(); } }).catch(() => {});
+    return;
+  }
   loading(true);
   try { S.kt = await call('ktGet', { month: month }); renderKintai(); show('kintai'); }
   catch (e) { alert(errMsg(e)); }
@@ -876,6 +918,7 @@ async function loadKt(month) {
 
 function renderKintai() {
   const k = S.kt; if (!k) return;
+  S.kc[k.month] = k;
   const p = k.month.split('-');
   $('ktMonthLabel').textContent = p[0] + '年' + Number(p[1]) + '月';
   $('ktNext').disabled = k.month >= shiftMonth(thisMonth(), 1);
@@ -1033,8 +1076,7 @@ $('ktPrev').onclick = () => loadKt(shiftMonth(S.kt.month, -1));
 $('ktNext').onclick = () => loadKt(shiftMonth(S.kt.month, 1));
 [...$('tabs').children].forEach(b => b.onclick = () => {
   if (b.dataset.tab === 'home') { renderHome(); show('home'); }
-  else if (S.kt) { renderKintai(); show('kintai'); }
-  else loadKt(thisMonth());
+  else loadKt(S.kt ? S.kt.month : thisMonth());
 });
 
 /* ===== 有給 ===== */
@@ -1258,6 +1300,12 @@ async function start() {
     S.list = r.list;
     S.lastCommute = r.lastCommute || {};
     $('who').textContent = r.name;
+    S.lc = {}; S.kc = {}; S.kt = null;
+    // 勤怠と前の月を先に読んでおく（タブを押したときにすぐ出すため）
+    setTimeout(() => {
+      call('ktGet', { month: thisMonth() }).then(k => { S.kc[k.month] = k; }).catch(() => {});
+      prefetchMonth(shiftMonth(S.month, -1));
+    }, 300);
     if (!(window.google && google.script && google.script.run) && !API_URL && !document.getElementById('demoNote')) {
       document.querySelector('.wrap').insertAdjacentHTML('afterbegin',
         '<div class="rules" id="demoNote" style="margin-top:12px"><b>デモ表示です。</b>入力した内容は保存されません。</div>');
