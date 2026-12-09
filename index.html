@@ -522,6 +522,7 @@ function show(view) {
 /* ===== ホーム ===== */
 function renderHome() {
   S.lc[S.month] = S.list;
+  setTimeout(saveCache, 0);
   const [y, m] = S.month.split('-');
   $('monthLabel').textContent = y + '年' + Number(m) + '月';
   $('nextM').disabled = S.month >= thisMonth();
@@ -941,6 +942,7 @@ async function loadKt(month) {
 function renderKintai() {
   const k = S.kt; if (!k) return;
   S.kc[k.month] = k;
+  setTimeout(saveCache, 0);
   const p = k.month.split('-');
   $('ktMonthLabel').textContent = p[0] + '年' + Number(p[1]) + '月';
   $('ktNext').disabled = k.month >= shiftMonth(thisMonth(), 1);
@@ -1189,6 +1191,7 @@ function payLabel(it) {
 }
 function renderPay() {
   const p = S.pay || {};
+  setTimeout(saveCache, 0);
   $('payConsent').classList.toggle('hidden', !!p.consented);
   $('payBody').classList.toggle('hidden', !p.consented);
   if (!p.consented) return;
@@ -1323,7 +1326,28 @@ if (IS_PC) {
 }
 
 /* ===== ログイン画面 ===== */
+/* ===== この端末に前回の表示を残しておく（次に開いたとき、すぐ出すため） ===== */
+const CACHE_KEY = 'fado_cache_v1';
+function saveCache() {
+  if (!S.me) return;
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ email: S.me.email, name: S.me.name, month: S.month, list: S.lc[S.month] || S.list,
+      lastCommute: S.lastCommute, kt: S.kc[thisMonth()] || null, pay: S.pay || null }));
+  } catch (e) {}
+}
+function loadCache() { try { return JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch (e) { return null; } }
+function applyMe(name, email) {
+  S.me = { name: name, email: email };
+  $('who').textContent = name;
+  let seen = ''; try { seen = localStorage.getItem('fado_name_' + email) || ''; } catch (e) {}
+  S.nameNote = seen !== name;
+  $('nameNoteText').textContent = '「' + name + '」さんとしてログインしています。名前が違う場合は、管理者に連絡してください。';
+  $('nameOk').onclick = () => { try { localStorage.setItem('fado_name_' + email, name); } catch (e) {} S.nameNote = false; $('nameNote').classList.add('hidden'); };
+}
+
 function toLogin() {
+  try { localStorage.removeItem(CACHE_KEY); } catch (e) {}
+  S.me = null; S.lc = {}; S.kc = {}; S.kt = null; S.pay = null;
   saveToken(''); S.token = ''; S.list = [];
   $('codeBox').classList.add('hidden'); $('loginErr').classList.add('hidden'); $('lCode').value = '';
   loading(false);
@@ -1365,32 +1389,43 @@ $('who').onclick = async () => {
 /* ===== 起動 ===== */
 async function start() {
   if (!S.token) { toLogin(); return; }
-  loading(true);
+  S.month = thisMonth();
+  const c = loadCache();
+  const demo = !(window.google && google.script && google.script.run) && !API_URL;
+  if (c && c.email && !demo) {
+    // 前回の表示をすぐ出す。最新の内容は裏で取ってきて差し替える
+    applyMe(c.name, c.email);
+    S.lastCommute = c.lastCommute || {};
+    S.lc = {}; S.kc = {}; S.kt = null; S.pay = c.pay || null;
+    if (c.month === S.month && c.list) { S.list = c.list; S.lc[S.month] = c.list; }
+    if (c.kt && c.kt.month === thisMonth()) S.kc[c.kt.month] = c.kt;
+    renderHome(); show('home');
+  } else {
+    S.lc = {}; S.kc = {}; S.kt = null; S.pay = null;
+    loading(true);
+  }
+  // 勤怠は一覧と同時に取りに行く（待ち時間を重ねない）
+  call('ktGet', { month: thisMonth() }).then(k => {
+    S.kc[k.month] = k;
+    if (S.view === 'kintai' && S.kt && S.kt.month === k.month) { S.kt = k; renderKintai(); }
+  }).catch(() => {});
   try {
     const r = await call('init', { month: S.month });
-    S.me = { name: r.name, email: r.email };
+    if (c && c.email !== r.email) { S.kc = {}; S.pay = null; }
+    applyMe(r.name, r.email);
     S.list = r.list;
+    S.lc[S.month] = r.list;
     S.lastCommute = r.lastCommute || {};
-    $('who').textContent = r.name;
-    S.lc = {}; S.kc = {}; S.kt = null; S.pay = null;
-    // 登録されている名前を、初回（と名前が変わったとき）だけ本人に確かめてもらう
-    let seen = ''; try { seen = localStorage.getItem('fado_name_' + r.email) || ''; } catch (e) {}
-    S.nameNote = seen !== r.name;
-    $('nameNoteText').textContent = '「' + r.name + '」さんとしてログインしています。名前が違う場合は、管理者に連絡してください。';
-    $('nameOk').onclick = () => { try { localStorage.setItem('fado_name_' + r.email, r.name); } catch (e) {} S.nameNote = false; $('nameNote').classList.add('hidden'); };
-    // 勤怠と前の月を先に読んでおく（タブを押したときにすぐ出すため）
-    setTimeout(() => {
-      call('ktGet', { month: thisMonth() }).then(k => { S.kc[k.month] = k; }).catch(() => {});
-      prefetchMonth(shiftMonth(S.month, -1));
-    }, 300);
-    if (!(window.google && google.script && google.script.run) && !API_URL && !document.getElementById('demoNote')) {
+    if (demo && !document.getElementById('demoNote')) {
       document.querySelector('.wrap').insertAdjacentHTML('afterbegin',
         '<div class="rules" id="demoNote" style="margin-top:12px"><b>デモ表示です。</b>入力した内容は保存されません。</div>');
     }
-    renderHome();
-    show('home');
+    if (!S.view || S.view === 'home' || S.view === 'login') { renderHome(); show('home'); }
+    else $('nameNote').classList.toggle('hidden', !(S.nameNote && (S.view === 'home' || S.view === 'kintai' || S.view === 'pay')));
+    prefetchMonth(shiftMonth(S.month, -1));
   } catch (e) {
     if (!S.token) return;  // ログイン画面に戻った
+    if (c && c.email) { toast('通信できませんでした。前回の内容を表示しています'); return; }
     $('list').innerHTML = '<div class="err">' + esc(errMsg(e)) + '</div>';
     show('home');
     $('newbar').classList.add('hidden');
